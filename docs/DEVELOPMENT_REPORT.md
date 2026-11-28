@@ -98,7 +98,7 @@ A scoped data snapshot was captured on 2026-11-26 and saved as `Privacy_Chat_DB_
 - Added responsive styles for the payment request and proof submission interface.
 - Changes are on `privacy-chat-full-development`; `main` was not changed. Supabase project remains the specified KTech IT Hub project. No accounting, invoice, Vitthala, or trading schema/data was changed; no paid plan was selected.
 - Latest Android artifact build run [46146976381](https://github.com/ktechclappia-sketch/Private-chate/actions/runs/46146976381) completed successfully and built debug/release APK and AAB outputs. CI emulator smoke jobs ran on API 29–36. Build logs report release signing secrets are absent, so release APK/AAB are unsigned and not Play Store ready. Download the artifact ZIP from the run's **Artifacts** section.
-- Latest Pages deployment was triggered by these dashboard changes. Do not treat it as live until run [46195413815](https://github.com/ktechclappia-sketch/Private-chate/actions/runs/46195413815) completes successfully. Once deployed, expected URLs are [Admin](https://ktechclappia-sketch.github.io/Private-chate/) and [Client](https://ktechclappia-sketch.github.io/Private-chate/client.html); the authenticated client flow has not been live-tested in this run.
+- Latest Pages deployment run [46195489417](https://github.com/ktechclappia-sketch/Private-chate/actions/runs/46195489417) completed successfully for the report and Client Dashboard commits. Published URLs: [Admin](https://ktechclappia-sketch.github.io/Private-chate/) and [Client](https://ktechclappia-sketch.github.io/Private-chate/client.html). The authenticated client flow has not been live-tested in this run.
 
 ### Current completion and evidence
 
