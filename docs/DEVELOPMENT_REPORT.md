@@ -88,3 +88,28 @@ A scoped data snapshot was captured on 2026-11-26 and saved as `Privacy_Chat_DB_
 4. A scoped user-data snapshot exists, but a full PostgreSQL restore rehearsal still needs a database credential/export path that is not available through the connected tools.
 5. The existing chat photo transport is not end-to-end encrypted; do not describe it as such.
 6. The checked-in migration source is now closer to the deployed schema, but the full Supabase migration history still contains older cross-project migrations for accounting and licensing. Do not replay the complete history into a new project without separating those concerns.
+
+
+## Addendum — 2026-11-28
+
+- Restored the Client Dashboard at `docs/client.html` after finding the branch's client page was a placeholder. The portal includes profile, subscription dates, devices, payment history, help, sign-out, and an APK workflow link.
+- Reconnected renewal to the current payment-request system. A signed-in verified customer can create a ₹100 monthly renewal request, submit a UTR and screenshot into the private `privacy-payment-proofs` bucket, and see review state. The existing Admin dashboard lists requests, displays proof using short-lived signed URLs, and approves or rejects payment. Subscription activation remains after Admin approval.
+- Added Supabase migration `privacy_chat_client_initiated_renewal` and source SQL at `backend/privacy_chat_client_renewal.sql`. The RPC rejects unverified, disabled, and admin accounts; prevents duplicate pending submissions; and uses authenticated grants.
+- Added responsive styles for the payment request and proof submission interface.
+- Changes are on `privacy-chat-full-development`; `main` was not changed. Supabase project remains the specified KTech IT Hub project. No accounting, invoice, Vitthala, or trading schema/data was changed; no paid plan was selected.
+- Latest Android artifact build run [46146976381](https://github.com/ktechclappia-sketch/Private-chate/actions/runs/46146976381) completed successfully and built debug/release APK and AAB outputs. CI emulator smoke jobs ran on API 29–36. Build logs report release signing secrets are absent, so release APK/AAB are unsigned and not Play Store ready. Download the artifact ZIP from the run's **Artifacts** section.
+- Latest Pages deployment was triggered by these dashboard changes. Do not treat it as live until run [46195413815](https://github.com/ktechclappia-sketch/Private-chate/actions/runs/46195413815) completes successfully. Once deployed, expected URLs are [Admin](https://ktechclappia-sketch.github.io/Private-chate/) and [Client](https://ktechclappia-sketch.github.io/Private-chate/client.html); the authenticated client flow has not been live-tested in this run.
+
+### Current completion and evidence
+
+Code integration is complete for the existing Android chat app, Admin dashboard, Client renewal portal, and the shared Supabase backend. CI build and emulator smoke are evidenced by the successful run above. Authenticated end-to-end payment approval, account isolation attempts, backup restore rehearsal, and physical Android device checks remain **PENDING**. No such item is marked PASS without evidence.
+
+### Pending before production sign-off
+
+1. Configure signing secrets in GitHub Actions settings (never in source or chat), rebuild, download and verify the signed APK/AAB. Required secret names are in the workflow.
+2. Confirm the Pages deployment succeeds and open both URLs. Run authenticated client renewal and Admin approval end-to-end.
+3. Complete final user testing on a physical Android device for login, two-secret mode, lock, screenshot protection, messages, friend requests, groups, and photo sharing.
+4. Run isolated test accounts against user data access boundaries and exercise Admin activate/deactivate/free testing and expiry.
+5. Verify a scoped backup restore. Existing snapshot is data-only, not a demonstrated full database recovery.
+6. Enable Supabase Leaked Password Protection. Current Security Advisor still flags it as disabled.
+7. Chat image transport is not end-to-end encrypted; do not advertise E2E encryption.
