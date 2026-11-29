@@ -226,8 +226,10 @@ public class MainActivity extends Activity {
             button("Save passwords",()->{char[] x=a.getText().toString().toCharArray(),y=b.getText().toString().toCharArray();a.setText("");b.setText("");
                 task(()->{secrets.configure(x,y);return null;},v->lock());});
         }else{
-            page("private chate");EditText p=field("Secret password",129);
-            button("Unlock",()->{
+            page("private chate");
+            portrait("Unlock chats", 184);
+            EditText p=field("Secret password",129);
+            dashboardButton(root, "Unlock", true, () -> {
                 if(secrets.retryDelay()>0){status.setText("Try again in 30 seconds.");return;}
                 char[] x=p.getText().toString().toCharArray();p.setText("");
                 task(()->secrets.unlock(x),v->{int mode=(Integer)v;if(mode==0){status.setText("Incorrect password");return;}
