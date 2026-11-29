@@ -98,7 +98,7 @@ public class SmokeRunner extends Instrumentation {
         runOnMainSync(()->((EditText)find(a.getWindow().getDecorView(),hint)).setText(value));
     }
     private void unlock(Activity a,String password){
-        waitFor(a,"Unlock",30000);fill(a,"Secret password",password);click(a,"Unlock");
+        waitFor(a,"Unlock",30000);fill(a,"Secret PIN",password);click(a,"Unlock");
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
@@ -117,29 +117,33 @@ public class SmokeRunner extends Instrumentation {
             check(!app.getSharedPreferences("session_v1",0).getAll().toString().contains("fixture-token"),"Ciphertext persistence");
 
             Activity setup=launch();
-            waitFor(setup,"Set your two secret passwords",30000);
-            fill(setup,"Full chat password · 8+ characters","owner-test-a");
-            fill(setup,"Empty view password · 8+ characters","empty-test-b");
-            click(setup,"Save passwords");
+            waitFor(setup,"Set your two PINs",30000);
+            fill(setup,"Full chat PIN · 4 digits","123");
+            fill(setup,"Empty view PIN · 4 digits","9876");
+            click(setup,"Save PINs");
+            waitFor(setup,"Enter exactly four digits for each PIN",30000);
+            fill(setup,"Full chat PIN · 4 digits","0123");
+            fill(setup,"Empty view PIN · 4 digits","9876");
+            click(setup,"Save PINs");
             try {
                 waitFor(setup,"Unlock",120000);
             } catch (AssertionError error) {
                 throw new AssertionError("First setup did not reach unlock: configured="
-                        + new SecretStore(app,id).configured() + ", use at least 8 characters="
-                        + visible(setup,"Use at least 8 characters") + ", working="
+                        + new SecretStore(app,id).configured() + ", invalid PIN="
+                        + visible(setup,"Enter exactly four digits for each PIN") + ", working="
                         + visible(setup,"Working…"), error);
             }
             runOnMainSync(setup::finish);waitForIdleSync();
 
             Activity a=launch();
             check(visible(a,"Unlock"), "Relaunch opens secret prompt directly");
-            check(!visible(a,"Set your two secret passwords") && !visible(a,"Sign in"),
+            check(!visible(a,"Set your two PINs") && !visible(a,"Sign in"),
                     "Session and one-time password setup survive relaunch");
-            unlock(a,"wrong");waitFor(a,"Incorrect password",30000);
-            unlock(a,"empty-test-b");waitFor(a,"No conversations",30000);
+            unlock(a,"1111");waitFor(a,"Incorrect password",30000);
+            unlock(a,"9876");waitFor(a,"No conversations",30000);
             check(!visible(a,"Test group"),"Restricted mode");click(a,"Lock");
             FixtureActivity.enabled=true;FixtureActivity.active=true;FixtureActivity.tester=true;
-            unlock(a,"owner-test-a");waitFor(a,"Free testing access",30000);
+            unlock(a,"0123");waitFor(a,"Free testing access",30000);
             check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
@@ -166,7 +170,7 @@ public class SmokeRunner extends Instrumentation {
             click(a,"Review UPI payments");waitFor(a,"No pending payments",30000);
             runOnMainSync(()->{callActivityOnPause(a);callActivityOnResume(a);});
             waitFor(a,"Unlock",30000);check(!visible(a,"No pending payments"),"Background lock");
-            unlock(a,"owner-test-a");waitFor(a,"Review UPI payments",30000);
+            unlock(a,"0123");waitFor(a,"Review UPI payments",30000);
             waitFor(a,"Unlock",145000); // Exercise the real two-minute idle lock timer.
             click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
             runOnMainSync(a::finish);waitForIdleSync();

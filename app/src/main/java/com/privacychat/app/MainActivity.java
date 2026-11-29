@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
 
     private void refreshSecretSetup() {
         if (settingSecrets && !isDestroyed() && session != null
-                && new SecretStore(this, uid()).configured()) {
+                && new SecretStore(this, uid()).usesPins()) {
             lock();
         }
     }
@@ -229,27 +229,48 @@ public class MainActivity extends Activity {
         pendingPaymentProof=null;
         paymentProofRequestId=null;
     }
+    private EditText pinField(String hint) {
+        EditText input = field(hint, android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+        return input;
+    }
+
+    private void setupPins(SecretStore secrets, boolean upgrade) {
+        page("Set your two PINs");
+        settingSecrets = true;
+        EditText full = pinField("Full chat PIN · 4 digits");
+        EditText restricted = pinField("Empty view PIN · 4 digits");
+        button("Save PINs", () -> {
+            char[] a = full.getText().toString().toCharArray();
+            char[] b = restricted.getText().toString().toCharArray();
+            full.setText("");
+            restricted.setText("");
+            task(() -> {
+                secrets.configure(a, b, upgrade);
+                runOnUiThread(this::refreshSecretSetup);
+                return null;
+            }, ignored -> {});
+        });
+        button("Sign out", this::logout);
+    }
+
     private void lock(){
         owner=false;unlocked=false;cancelAccessChecks();timer.removeCallbacks(lockTimer);if(session==null){login();return;}
         SecretStore secrets=new SecretStore(this,uid());
         if(!secrets.configured()){
-            page("Set your two secret passwords");settingSecrets=true;EditText a=field("Full chat password · 8+ characters",129),b=field("Empty view password · 8+ characters",129);
-            button("Save passwords",()->{char[] x=a.getText().toString().toCharArray(),y=b.getText().toString().toCharArray();a.setText("");b.setText("");
-                task(() -> {
-                    secrets.configure(x,y);
-                    runOnUiThread(this::refreshSecretSetup);
-                    return null;
-                }, ignored -> {});
-            });
+            setupPins(secrets, false);
+            return;
         }else{
             page("private chate");
             portrait("Unlock chats", 184);
-            EditText p=field("Secret password",129);
+            EditText p = secrets.usesPins() ? pinField("Secret PIN") : field("Secret password",129);
             dashboardButton(root, "Unlock", true, () -> {
                 if(secrets.retryDelay()>0){status.setText("Try again in 30 seconds.");return;}
                 char[] x=p.getText().toString().toCharArray();p.setText("");
                 task(()->secrets.unlock(x),v->{int mode=(Integer)v;if(mode==0){status.setText("Incorrect password");return;}
-                    if(mode==1){owner=true;unlocked=true;armTimer();home();}else{owner=false;unlocked=true;armTimer();clearAttachments();page("private chate");label("No conversations");button("Lock",this::lock);button("Sign out",this::logout);}});
+                    if (mode == 1 && !secrets.usesPins()) {setupPins(secrets, true);}
+                    else if(mode==1){owner=true;unlocked=true;armTimer();home();}else{owner=false;unlocked=true;armTimer();clearAttachments();page("private chate");label("No conversations");button("Lock",this::lock);button("Sign out",this::logout);}});
             });
         }
         button("Sign out",this::logout);
@@ -383,9 +404,12 @@ public class MainActivity extends Activity {
             if (!access.optBoolean("enabled", true)) {
                 clearAttachments();
                 page("Account deactivated");
+                String email = session.optJSONObject("user").optString("email");
+                if (!email.isEmpty()) label("Signed in as " + email);
                 label("Contact the private chate admin to restore access.");
                 button("Refresh access", this::home);
                 button("Lock", this::lock);
+                button("Sign out", this::logout);
                 return;
             }
             if (!access.getBoolean("active")) {

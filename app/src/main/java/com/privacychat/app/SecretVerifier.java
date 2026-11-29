@@ -7,7 +7,6 @@ import android.util.Base64;
 final class SecretVerifier {
  private static final int ITERATIONS=600000;
  static String create(char[] password)throws Exception{
- if(password.length<8)throw new IllegalArgumentException("Use at least 8 characters");
  byte[] salt=new byte[16];new SecureRandom().nextBytes(salt);
  return Base64.encodeToString(salt,Base64.NO_WRAP)+":"+Base64.encodeToString(derive(password,salt),Base64.NO_WRAP);
  }

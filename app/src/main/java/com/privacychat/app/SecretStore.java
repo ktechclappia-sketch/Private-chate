@@ -10,12 +10,19 @@ final class SecretStore {
  prefs=context.getSharedPreferences("private_lock",Context.MODE_PRIVATE);prefix=userId+":";
  }
  boolean configured(){return prefs.contains(prefix+"owner")&&prefs.contains(prefix+"restricted");}
- synchronized void configure(char[] owner,char[] restricted)throws Exception{
+ boolean usesPins(){return prefs.getBoolean(prefix+"pin4",false);}
+ private static boolean validPin(char[] code){
+  if(code.length!=4)return false;
+  for(char digit:code)if(digit<'0'||digit>'9')return false;
+  return true;
+ }
+ synchronized void configure(char[] owner,char[] restricted,boolean upgrade)throws Exception{
  try{
- if(configured())throw new IllegalStateException("Already configured");
- if(Arrays.equals(owner,restricted))throw new IllegalArgumentException("Passwords must differ");
+ if(usesPins()||configured()!=upgrade)throw new IllegalStateException("Lock setup has changed");
+ if(!validPin(owner)||!validPin(restricted))throw new IllegalArgumentException("Enter exactly four digits for each PIN");
+ if(Arrays.equals(owner,restricted))throw new IllegalArgumentException("PINs must differ");
  String a=SecretVerifier.create(owner),b=SecretVerifier.create(restricted);
- if(!prefs.edit().putString(prefix+"owner",a).putString(prefix+"restricted",b).commit())throw new IllegalStateException("Save failed");
+ if(!prefs.edit().putString(prefix+"owner",a).putString(prefix+"restricted",b).putBoolean(prefix+"pin4",true).remove(prefix+"failures").remove(prefix+"retryAt").commit())throw new IllegalStateException("Save failed");
  }finally{Arrays.fill(owner,'\0');Arrays.fill(restricted,'\0');}
  }
  long retryDelay(){return Math.max(0,Math.min(30000,prefs.getLong(prefix+"retryAt",0)-System.currentTimeMillis()));}
