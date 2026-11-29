@@ -211,7 +211,7 @@ public class MainActivity extends Activity {
         heading.setTextSize(17);
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
         heading.setPadding(0, dp(18), 0, dp(6));
-        heading.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
     }
 
     private void dashboardButton(LinearLayout container, String title, boolean primary, Runnable action) {
