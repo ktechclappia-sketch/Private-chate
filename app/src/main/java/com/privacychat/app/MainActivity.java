@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshSecretSetup() {
-        if (foreground && settingSecrets && !isDestroyed() && session != null
+        if (settingSecrets && !isDestroyed() && session != null
                 && new SecretStore(this, uid()).configured()) {
             lock();
         }
