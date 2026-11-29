@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
     private SessionVault vault;
     private JSONObject session;
     private int screen;
-    private boolean busy, foreground, owner, unlocked;
+    private boolean busy, foreground, owner, unlocked, settingSecrets;
     private Uri pendingPhoto;
     private String photoRoom;
     private Uri pendingPaymentProof;
@@ -63,7 +63,18 @@ public class MainActivity extends Activity {
             lock();
         }
     }
-    @Override protected void onResume(){super.onResume();foreground=true;}
+    @Override protected void onResume() {
+        super.onResume();
+        foreground = true;
+        refreshSecretSetup();
+    }
+
+    private void refreshSecretSetup() {
+        if (foreground && settingSecrets && !isDestroyed() && session != null
+                && new SecretStore(this, uid()).configured()) {
+            lock();
+        }
+    }
     @Override protected void onPause(){foreground=false; if(session!=null) lock(); else {screen++;busy=false;} super.onPause();}
     @Override protected void onDestroy(){timer.removeCallbacksAndMessages(null);queue.shutdown();super.onDestroy();}
     @Override public void onUserInteraction(){super.onUserInteraction();armTimer();}
@@ -72,7 +83,7 @@ public class MainActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void page(String title){
         timer.removeCallbacks(messagePoll);activeRoom=null;messageList=null;
-        screen++;busy=false;
+        screen++;busy=false;settingSecrets=false;
         ScrollView scroll=new ScrollView(this);pageScroll=scroll;
         scroll.setFillViewport(true);
         scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -222,9 +233,14 @@ public class MainActivity extends Activity {
         owner=false;unlocked=false;cancelAccessChecks();timer.removeCallbacks(lockTimer);if(session==null){login();return;}
         SecretStore secrets=new SecretStore(this,uid());
         if(!secrets.configured()){
-            page("Set your two secret passwords");EditText a=field("Full chat password · 8+ characters",129),b=field("Empty view password · 8+ characters",129);
+            page("Set your two secret passwords");settingSecrets=true;EditText a=field("Full chat password · 8+ characters",129),b=field("Empty view password · 8+ characters",129);
             button("Save passwords",()->{char[] x=a.getText().toString().toCharArray(),y=b.getText().toString().toCharArray();a.setText("");b.setText("");
-                task(()->{secrets.configure(x,y);return null;},v->lock());});
+                task(() -> {
+                    secrets.configure(x,y);
+                    runOnUiThread(this::refreshSecretSetup);
+                    return null;
+                }, ignored -> {});
+            });
         }else{
             page("private chate");
             portrait("Unlock chats", 184);
