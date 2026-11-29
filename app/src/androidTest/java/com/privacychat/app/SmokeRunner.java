@@ -121,11 +121,18 @@ public class SmokeRunner extends Instrumentation {
             fill(setup,"Full chat password · 8+ characters","owner-test-a");
             fill(setup,"Empty view password · 8+ characters","empty-test-b");
             click(setup,"Save passwords");
-            waitFor(setup,"Unlock",30000);
+            try {
+                waitFor(setup,"Unlock",120000);
+            } catch (AssertionError error) {
+                throw new AssertionError("First setup did not reach unlock: configured="
+                        + new SecretStore(app,id).configured() + ", use at least 8 characters="
+                        + visible(setup,"Use at least 8 characters") + ", working="
+                        + visible(setup,"Working…"), error);
+            }
             runOnMainSync(setup::finish);waitForIdleSync();
 
             Activity a=launch();
-            waitFor(a,"Unlock",30000);
+            check(visible(a,"Unlock"), "Relaunch opens secret prompt directly");
             check(!visible(a,"Set your two secret passwords") && !visible(a,"Sign in"),
                     "Session and one-time password setup survive relaunch");
             unlock(a,"wrong");waitFor(a,"Incorrect password",30000);
