@@ -8,6 +8,10 @@ import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.ViewGroup;
 import android.util.Base64;
 import android.widget.*;
 import java.io.ByteArrayOutputStream;
@@ -44,6 +48,8 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(null);
+        getWindow().setStatusBarColor(0xff180915);
+        getWindow().setNavigationBarColor(0xff180915);
         vault = new SessionVault(this);
         try { session = vault.load(); } catch(Exception e) { login(); status.setText("Saved session unavailable. Sign in again."); return; }
         if (session != null && !session.optBoolean(DEVICE_REGISTERED)) {
@@ -68,16 +74,70 @@ public class MainActivity extends Activity {
         timer.removeCallbacks(messagePoll);activeRoom=null;messageList=null;
         screen++;busy=false;
         ScrollView scroll=new ScrollView(this);pageScroll=scroll;
-        scroll.setBackgroundColor(Color.rgb(255,241,247));
+        scroll.setFillViewport(true);
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff360f2b, 0xff180915, 0xff180915}));
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(12),dp(16),dp(20));
         scroll.addView(root);setContentView(scroll);
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});scroll.requestApplyInsets();
-        TextView heading=label(title);heading.setTextSize(23);heading.setTextColor(Color.rgb(126,30,77));status=label("");
+        TextView heading=label(title);heading.setTextSize(27);heading.setTypeface(Typeface.DEFAULT_BOLD);heading.setTextColor(0xffffedf7);status=label("");
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
     }
-    private TextView label(String text){TextView v=new TextView(this);v.setText(text);v.setTextColor(Color.rgb(65,36,51));root.addView(v);return v;}
-    private EditText field(String hint,int type){EditText e=new EditText(this);e.setHint(hint);e.setInputType(type);e.setSaveEnabled(false);root.addView(e);return e;}
-    private void button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);root.addView(b);b.setOnClickListener(v->{if(!busy)action.run();});}
+    private TextView label(String text){TextView v=new TextView(this);v.setText(text);v.setTextColor(0xfff7d9ea);root.addView(v);return v;}
+    private GradientDrawable panel(int fill, int border, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));
+        if (border != 0) shape.setStroke(dp(1), border);
+        return shape;
+    }
+
+    private EditText field(String hint, int type) {
+        EditText input = new EditText(this);
+        input.setHint(hint);
+        input.setInputType(type);
+        input.setSaveEnabled(false);
+        input.setTextColor(0xffffedf7);
+        input.setHintTextColor(0xffd7a6c1);
+        input.setMinHeight(dp(52));
+        input.setPadding(dp(14), dp(8), dp(14), dp(8));
+        input.setBackground(panel(0xff311327, 0xff743453, 14));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
+        layout.bottomMargin = dp(10);
+        root.addView(input, layout);
+        return input;
+    }
+
+    private void button(String title, Runnable action) {
+        dashboardButton(root, title, false, action);
+    }
+
+    private void portrait(String title, int height) {
+        FrameLayout hero = new FrameLayout(this);
+        hero.setBackground(panel(0xff3c1632, 0, 20));
+        hero.setClipToOutline(true);
+        ImageView photo = new ImageView(this);
+        photo.setImageResource(R.drawable.chat_portrait);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photo.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        hero.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+        android.view.View shade = new android.view.View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xee210c20, 0x55210c20, 0x00210c20}));
+        hero.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(0xffffedf7);
+        titleView.setTextSize(29);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setPadding(dp(18), 0, dp(8), 0);
+        hero.addView(titleView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.START | Gravity.CENTER_VERTICAL));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(height));
+        layout.setMargins(0, dp(8), 0, dp(16));
+        root.addView(hero, layout);
+    }
     private void task(Work work,Done done){
         if(busy)return;busy=true;status.setText("Working…");int version=screen;
         queue.execute(()->{try{Object out=work.run();runOnUiThread(()->{
@@ -91,8 +151,11 @@ public class MainActivity extends Activity {
     private static JSONObject args(Object... pairs)throws JSONException{JSONObject o=new JSONObject();for(int i=0;i<pairs.length;i+=2)o.put((String)pairs[i],pairs[i+1]);return o;}
     private String uid(){return session.optJSONObject("user").optString("id");}
     private void login(){
-        owner=false;unlocked=false;page("private chate");EditText email=field("Email",33),password=field("Account password",129);
-        button("Sign in",()->authenticate(email,password,false));button("Create account",()->authenticate(email,password,true));
+        owner=false;unlocked=false;page("private chate");
+        portrait("Welcome", 184);
+        EditText email=field("Email",33),password=field("Account password",129);
+        dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
+        button("Create account", () -> authenticate(email,password,true));
     }
     private void authenticate(EditText email,EditText password,boolean signup){
         String address = email.getText().toString().trim();
@@ -208,7 +271,8 @@ public class MainActivity extends Activity {
     }
     private void dashboardSection(String title) {
         TextView heading = label(title);
-        heading.setTextSize(17);
+        heading.setTextSize(19);
+        heading.setTextColor(0xffffb2d8);
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
         heading.setPadding(0, dp(18), 0, dp(6));
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
@@ -221,13 +285,18 @@ public class MainActivity extends Activity {
         control.setTextSize(14);
         control.setMinHeight(dp(48));
         control.setPadding(dp(10), dp(8), dp(10), dp(8));
-        control.setTextColor(Color.parseColor(primary ? "#FFFFFF" : "#652245"));
-        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-        surface.setColor(Color.parseColor(primary ? "#852954" : "#FFFFFF"));
-        surface.setCornerRadius(dp(12));
-        if (!primary) surface.setStroke(dp(1), Color.parseColor("#EBD5E0"));
+        control.setTextColor(0xffffedf7);
+        control.setTypeface(Typeface.DEFAULT_BOLD);
+        control.setElevation(0);
+        control.setStateListAnimator(null);
+        GradientDrawable surface = panel(primary ? 0xffa42062 : 0xff35162c,
+                primary ? 0xffd2478d : 0xff69334f, 14);
+        if (primary) {
+            surface.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            surface.setColors(new int[]{0xff931653, 0xffb4276d});
+        }
         control.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x227E1E4D), surface, null));
+                android.content.res.ColorStateList.valueOf(0x55ff95cb), surface, null));
         boolean horizontal = container.getOrientation() == LinearLayout.HORIZONTAL;
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
                 horizontal ? 0 : LinearLayout.LayoutParams.MATCH_PARENT,
@@ -246,6 +315,7 @@ public class MainActivity extends Activity {
 
     private void home() {
         page("private chate");
+        portrait("Your chats", 124);
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "My account", false, this::account);
         dashboardButton(navigation, "Refresh", false, this::home);
