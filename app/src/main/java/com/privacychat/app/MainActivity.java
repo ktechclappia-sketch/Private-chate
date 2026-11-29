@@ -206,33 +206,123 @@ public class MainActivity extends Activity {
             });}
         });
     }
-    private void home(){
-        page("private chate");button("Lock",this::lock);button("Refresh",this::home);button("My account",this::account);
-        call("access",v->{JSONObject a=(JSONObject)v;accessState=accessState(a);scheduleAccessCheck();
-            if(!a.optBoolean("enabled",true)){
-                clearAttachments();page("Account deactivated");
-                label("Contact the private chate admin to restore access.");button("Refresh access",this::home);button("Lock",this::lock);return;
+    private void dashboardSection(String title) {
+        TextView heading = label(title);
+        heading.setTextSize(17);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setPadding(0, dp(18), 0, dp(6));
+        heading.setAccessibilityHeading(true);
+    }
+
+    private void dashboardButton(LinearLayout container, String title, boolean primary, Runnable action) {
+        Button control = new Button(this);
+        control.setAllCaps(false);
+        control.setText(title);
+        control.setTextSize(14);
+        control.setMinHeight(dp(48));
+        control.setPadding(dp(10), dp(8), dp(10), dp(8));
+        control.setTextColor(Color.parseColor(primary ? "#FFFFFF" : "#652245"));
+        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+        surface.setColor(Color.parseColor(primary ? "#852954" : "#FFFFFF"));
+        surface.setCornerRadius(dp(12));
+        if (!primary) surface.setStroke(dp(1), Color.parseColor("#EBD5E0"));
+        control.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x227E1E4D), surface, null));
+        boolean horizontal = container.getOrientation() == LinearLayout.HORIZONTAL;
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
+                horizontal ? 0 : LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, horizontal ? 1f : 0f);
+        layout.setMargins(horizontal && container.getChildCount() > 0 ? dp(8) : 0, 0, 0, dp(8));
+        container.addView(control, layout);
+        control.setOnClickListener(view -> { if (!busy) action.run(); });
+    }
+
+    private LinearLayout dashboardRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(row);
+        return row;
+    }
+
+    private void home() {
+        page("private chate");
+        LinearLayout navigation = dashboardRow();
+        dashboardButton(navigation, "My account", false, this::account);
+        dashboardButton(navigation, "Refresh", false, this::home);
+        dashboardButton(navigation, "Lock", false, this::lock);
+        call("access", value -> {
+            JSONObject access = (JSONObject) value;
+            accessState = accessState(access);
+            scheduleAccessCheck();
+            if (!access.optBoolean("enabled", true)) {
+                clearAttachments();
+                page("Account deactivated");
+                label("Contact the private chate admin to restore access.");
+                button("Refresh access", this::home);
+                button("Lock", this::lock);
+                return;
             }
-            if(!a.getBoolean("active")){subscription(a);return;}
-            if(pendingPhoto!=null&&photoRoom!=null){confirmPhoto();return;}
-            if(a.optBoolean("admin")){label("Admin · Free testing");button("Review UPI payments",this::reviews);}
-            else if(a.optBoolean("free_testing"))label("Free testing access");
-            else label("Active until "+displayValue(a,"end"));
-            if(!a.optBoolean("admin"))button("Subscription / payment request",()->subscription(a));
-            button("Personal chat · invite by email",()->entry(false));button("Create group",()->entry(true));
-            call("rooms",rooms->{JSONArray list=(JSONArray)rooms;if(list.length()==0)label("No conversations");
-                for(int i=0;i<list.length();i++){JSONObject row=list.getJSONObject(i);String id=row.getString("room"),title=row.getString("title");
-                    if(row.getBoolean("accepted"))button(title,()->thread(row,null));else{
-                        label("Invitation · "+title);button("Accept",()->call("accept",z->home(),"room",id));button("Decline",()->call("decline",z->home(),"room",id));}}
-                if(!a.optBoolean("admin"))task(this::paymentRequests,value->{
-                    JSONArray requests=(JSONArray)value;
-                    for(int i=0;i<requests.length();i++){
-                        JSONObject request=requests.getJSONObject(i);String state=request.optString("status");
-                        if("requested".equalsIgnoreCase(state)||"rejected".equalsIgnoreCase(state)){
-                            label("Admin payment request · ₹100 · "+request.optString("reason"));
-                            if("rejected".equalsIgnoreCase(state))label("Review note: "+request.optString("admin_note","Please resubmit proof."));
-                            button("Submit payment proof",()->subscription(a));
-                        }else if("pending".equalsIgnoreCase(state))label("Payment proof submitted · waiting for Admin approval.");
+            if (!access.getBoolean("active")) {
+                subscription(access);
+                return;
+            }
+            if (pendingPhoto != null && photoRoom != null) {
+                confirmPhoto();
+                return;
+            }
+
+            boolean admin = access.optBoolean("admin");
+            label(admin ? "Admin · Free testing" : access.optBoolean("free_testing")
+                    ? "Free testing access" : "Active until " + displayValue(access, "end"));
+            dashboardSection("Chats");
+            LinearLayout chatActions = dashboardRow();
+            dashboardButton(chatActions, "Personal chat · invite by email", true, () -> entry(false));
+            dashboardButton(chatActions, "Create group", false, () -> entry(true));
+            call("rooms", result -> {
+                JSONArray rooms = (JSONArray) result;
+                boolean hasConversations = false;
+                JSONArray invitations = new JSONArray();
+                for (int i = 0; i < rooms.length(); i++) {
+                    JSONObject room = rooms.getJSONObject(i);
+                    if (room.getBoolean("accepted")) {
+                        hasConversations = true;
+                        dashboardButton(root, room.getString("title"), false, () -> thread(room, null));
+                    } else {
+                        invitations.put(room);
+                    }
+                }
+                if (!hasConversations) label("No conversations");
+                if (invitations.length() > 0) {
+                    dashboardSection("Invitations");
+                    for (int i = 0; i < invitations.length(); i++) {
+                        JSONObject room = invitations.getJSONObject(i);
+                        String id = room.getString("room");
+                        label("Invitation · " + room.getString("title"));
+                        LinearLayout actions = dashboardRow();
+                        dashboardButton(actions, "Accept", true, () -> call("accept", ignored -> home(), "room", id));
+                        dashboardButton(actions, "Decline", false, () -> call("decline", ignored -> home(), "room", id));
+                    }
+                }
+                dashboardSection(admin ? "Payments" : "Subscription");
+                if (admin) {
+                    dashboardButton(root, "Review UPI payments", false, this::reviews);
+                    return;
+                }
+                dashboardButton(root, "Subscription / payment request", false, () -> subscription(access));
+                task(this::paymentRequests, response -> {
+                    JSONArray requests = (JSONArray) response;
+                    for (int i = 0; i < requests.length(); i++) {
+                        JSONObject request = requests.getJSONObject(i);
+                        String state = request.optString("status");
+                        if ("requested".equalsIgnoreCase(state) || "rejected".equalsIgnoreCase(state)) {
+                            label("Payment request · ₹100 · " + request.optString("reason"));
+                            if ("rejected".equalsIgnoreCase(state)) {
+                                label("Review note: " + request.optString("admin_note", "Please resubmit proof."));
+                            }
+                            dashboardButton(root, "Submit payment proof", true, () -> subscription(access));
+                        } else if ("pending".equalsIgnoreCase(state)) {
+                            label("Payment proof submitted · waiting for Admin approval.");
+                        }
                     }
                 });
             });
