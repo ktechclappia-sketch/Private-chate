@@ -106,7 +106,6 @@ public class SmokeRunner extends Instrumentation {
             Context app=getTargetContext();String id=UUID.randomUUID().toString();
             SessionVault vault=new SessionVault(app);vault.clear();
             Activity login=launch();waitFor(login,"Sign in",30000);
-            check((login.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0,"Screen capture protection");
             fill(login,"Email","fixture@example.invalid");
             fill(login,"Account password","fixture-password");
             click(login,"Sign in");
@@ -124,6 +123,8 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Test group"),"Restricted mode");click(a,"Lock");
             FixtureActivity.enabled=true;FixtureActivity.active=true;FixtureActivity.tester=true;
             unlock(a,"owner-test-a");waitFor(a,"Free testing access",30000);
+            check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
+                    "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
             click(a,"Test group");waitFor(a,"Send",30000);fill(a,"Message","Android UI message");click(a,"Send");
             waitFor(a,"Android UI message",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);

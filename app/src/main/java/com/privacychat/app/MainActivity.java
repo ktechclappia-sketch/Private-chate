@@ -9,7 +9,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.util.Base64;
-import android.view.WindowManager;
 import android.widget.*;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -45,7 +44,6 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(null);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         vault = new SessionVault(this);
         try { session = vault.load(); } catch(Exception e) { login(); status.setText("Saved session unavailable. Sign in again."); return; }
         if (session != null && !session.optBoolean(DEVICE_REGISTERED)) {
