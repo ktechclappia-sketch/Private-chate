@@ -42,6 +42,9 @@ final class CloudPurchase {
   return out.toString("UTF-8");
  }
  static JSONArray subscription(String token)throws Exception{return new JSONArray(request("/rest/v1/privacy_subscriptions?select=starts_at,ends_at",token,null));}
+ static void requestRenewal(String token)throws Exception{
+  request("/rest/v1/rpc/privacy_request_renewal",token,new JSONObject());
+ }
  static JSONArray paymentRequests(String token)throws Exception{
   JSONObject body=new JSONObject().put("op","my_requests").put("args",new JSONObject());
   return new JSONArray(request("/rest/v1/rpc/privacy_payment_request_action",token,body));

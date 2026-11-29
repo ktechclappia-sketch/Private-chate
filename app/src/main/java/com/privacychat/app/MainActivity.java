@@ -324,13 +324,26 @@ public class MainActivity extends Activity {
         page("private chate · ₹100 per month");
         label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
         label("Plan: ₹100 per month · UPI: "+CloudConfig.UPI_ID);
-        if(requests.length()==0){
-            if("pending".equalsIgnoreCase(a.optString("payment")))label("Your previous payment is pending Admin approval. Do not submit it again.");
-            else label("No payment request has been sent by Admin yet. Please wait for an in-app request.");
+        boolean hasOpenRequest = false;
+        for (int i = 0; i < requests.length(); i++) {
+            if (!"approved".equalsIgnoreCase(requests.getJSONObject(i).optString("status"))) {
+                hasOpenRequest = true;
+                break;
+            }
+        }
+        boolean paymentPending = "pending".equalsIgnoreCase(a.optString("payment"));
+        if (!hasOpenRequest && !paymentPending && !a.optBoolean("admin") && a.optBoolean("enabled", true)) {
+            button("Request subscription renewal", () -> task(() -> {
+                CloudPurchase.requestRenewal(token());
+                return paymentRequests();
+            }, value -> renderSubscription(a, (JSONArray) value)));
+        }
+        if (requests.length() == 0 && paymentPending) {
+            label("Your previous payment is pending Admin approval. Do not submit it again.");
         }
         for(int i=0;i<requests.length();i++){
             JSONObject r=requests.getJSONObject(i);String id=r.optString("id"),state=r.optString("status","requested");
-            label("Admin payment request · "+state.toUpperCase());
+            label("Payment request · "+state.toUpperCase(java.util.Locale.ROOT));
             label("Reason: "+r.optString("reason","—"));
             if("pending".equalsIgnoreCase(state)){
                 label("UTR "+r.optString("utr_number","—")+" · Payment proof submitted for Admin approval.");
