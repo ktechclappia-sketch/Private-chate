@@ -315,9 +315,47 @@ public class MainActivity extends Activity {
         return row;
     }
 
+    private void conversationCard(JSONObject room) throws JSONException {
+        String title = room.getString("title");
+        LinearLayout row = dashboardRow();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(panel(0xff2d1325, 0xff65324c, 16));
+        row.setPadding(dp(12), dp(4), dp(8), dp(4));
+        LinearLayout.LayoutParams rowLayout = (LinearLayout.LayoutParams) row.getLayoutParams();
+        rowLayout.bottomMargin = dp(8);
+
+        TextView avatar = new TextView(this);
+        String initial = title.trim();
+        avatar.setText(initial.isEmpty() ? "?" : initial.substring(0,
+                Character.charCount(initial.codePointAt(0))).toUpperCase(java.util.Locale.ROOT));
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setTextSize(17);
+        avatar.setTypeface(Typeface.DEFAULT_BOLD);
+        avatar.setTextColor(0xffffd9ec);
+        avatar.setBackground(panel(0xff693055, 0, 21));
+        avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        Button open = new Button(this);
+        open.setAllCaps(false);
+        open.setText(title);
+        open.setTextSize(16);
+        open.setTextColor(0xffffedf7);
+        open.setMinHeight(dp(54));
+        open.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        open.setPadding(dp(12), dp(8), dp(12), dp(8));
+        open.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33ff95cb), null,
+                panel(Color.WHITE, 0, 12)));
+        row.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
+        Runnable openChat = () -> { if (!busy) thread(room, null); };
+        row.setOnClickListener(view -> openChat.run());
+        open.setOnClickListener(view -> openChat.run());
+    }
+
     private void home() {
         page("private chate");
-        portrait("Your chats", 124);
+        portrait("Your chats", 148);
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "My account", false, this::account);
         dashboardButton(navigation, "Refresh", false, this::home);
@@ -346,9 +384,9 @@ public class MainActivity extends Activity {
             boolean admin = access.optBoolean("admin");
             label(admin ? "Admin · Free testing" : access.optBoolean("free_testing")
                     ? "Free testing access" : "Active until " + displayValue(access, "end"));
-            dashboardSection("Chats");
+            dashboardSection("Conversations");
             LinearLayout chatActions = dashboardRow();
-            dashboardButton(chatActions, "Personal chat · invite by email", true, () -> entry(false));
+            dashboardButton(chatActions, "New chat", true, () -> entry(false));
             dashboardButton(chatActions, "Create group", false, () -> entry(true));
             call("rooms", result -> {
                 JSONArray rooms = (JSONArray) result;
@@ -358,7 +396,7 @@ public class MainActivity extends Activity {
                     JSONObject room = rooms.getJSONObject(i);
                     if (room.getBoolean("accepted")) {
                         hasConversations = true;
-                        dashboardButton(root, room.getString("title"), false, () -> thread(room, null));
+                        conversationCard(room);
                     } else {
                         invitations.put(room);
                     }

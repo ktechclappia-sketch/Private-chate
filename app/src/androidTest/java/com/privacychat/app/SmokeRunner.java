@@ -112,12 +112,22 @@ public class SmokeRunner extends Instrumentation {
             waitFor(login,"Device registration failed. Check your connection and sign in again.",30000);
             check(vault.load()==null && !visible(login,"Unlock"),"Registration failure blocks session");
             runOnMainSync(login::finish);waitForIdleSync();
-            SecretStore secrets=new SecretStore(app,id);secrets.configure("owner-test-a".toCharArray(),"empty-test-b".toCharArray());
             vault.save(new JSONObject().put("user",new JSONObject().put("id",id)).put("refresh_token","fixture-token").put(MainActivity.DEVICE_REGISTERED,true));
             check(new SessionVault(app).load().getString("refresh_token").equals("fixture-token"),"Keystore restore");
             check(!app.getSharedPreferences("session_v1",0).getAll().toString().contains("fixture-token"),"Ciphertext persistence");
 
+            Activity setup=launch();
+            waitFor(setup,"Set your two secret passwords",30000);
+            fill(setup,"Full chat password · 8+ characters","owner-test-a");
+            fill(setup,"Empty view password · 8+ characters","empty-test-b");
+            click(setup,"Save passwords");
+            waitFor(setup,"Unlock",30000);
+            runOnMainSync(setup::finish);waitForIdleSync();
+
             Activity a=launch();
+            waitFor(a,"Unlock",30000);
+            check(!visible(a,"Set your two secret passwords") && !visible(a,"Sign in"),
+                    "Session and one-time password setup survive relaunch");
             unlock(a,"wrong");waitFor(a,"Incorrect password",30000);
             unlock(a,"empty-test-b");waitFor(a,"No conversations",30000);
             check(!visible(a,"Test group"),"Restricted mode");click(a,"Lock");
@@ -126,6 +136,7 @@ public class SmokeRunner extends Instrumentation {
             check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
+            waitFor(a,"Conversations",30000);
             click(a,"Test group");waitFor(a,"Send",30000);fill(a,"Message","Android UI message");click(a,"Send");
             waitFor(a,"Android UI message",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
 
