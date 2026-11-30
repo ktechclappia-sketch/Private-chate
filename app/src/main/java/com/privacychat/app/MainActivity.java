@@ -566,6 +566,7 @@ public class MainActivity extends Activity {
             boolean admin = access.optBoolean("admin");
             String endDate=displayValue(access,"end");
             label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
+            if (!online()) label("Offline mode · saved conversations and photos are available. New messages will sync when connected.");
             label("Chats and photos are cleared daily after 12:00 AM IST. Save a backup before midnight.");
             dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
             dashboardSection("Conversations");
@@ -842,7 +843,7 @@ public class MainActivity extends Activity {
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
             try{startActivityForResult(intent,17);}catch(Exception ex){error(ex);}
         });
-        dashboardButton(composer,"Send",true,()->call("send",z->{body.setText("");thread(room,null);},"room",id,"body",body.getText().toString(),"client_id",java.util.UUID.randomUUID().toString()));
+        dashboardButton(composer,"Send",true,()->call("send",z->{body.setText("");boolean queued=z instanceof JSONObject&&((JSONObject)z).optBoolean("queued");thread(room,null);if(queued)status.setText("Saved securely on this device · will send automatically when internet returns.");},"room",id,"body",body.getText().toString(),"client_id",java.util.UUID.randomUUID().toString()));
 
         newestMessage=0;
         if(before==null)activeRoom=room;
@@ -1001,7 +1002,7 @@ public class MainActivity extends Activity {
                     String checkout=(String)value;
                     try{
                         startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(checkout)));
-                        status.setText("Complete payment on the secure page, then return and refresh access.");
+                        status.setText("Complete payment on the secure page. The app will reopen and check activation automatically.");
                     }catch(Exception ex){
                         status.setText("Could not open the secure payment page. Please try again.");
                     }
