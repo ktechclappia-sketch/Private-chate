@@ -171,9 +171,9 @@ final class OfflineStore extends SQLiteOpenHelper {
         if(room.isEmpty()) throw new IOException("Conversation unavailable offline.");
         JSONObject payload=new JSONObject(args.toString());
         long now=System.currentTimeMillis();
-        String stamp=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",java.util.Locale.US) {{
-            setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-        }}.format(new java.util.Date(now));
+        java.text.SimpleDateFormat formatter = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        formatter.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        String stamp = formatter.format(new java.util.Date(now));
         JSONObject local=new JSONObject().put("id",-now).put("client_id",client)
                 .put("room",room).put("email",email).put("body",payload.optString("body",""))
                 .put("photo",!payload.optString("photo","").isEmpty()).put("sent_at",stamp)
@@ -183,6 +183,8 @@ final class OfflineStore extends SQLiteOpenHelper {
         v.put("payload",encrypt(payload.toString()));v.put("created_at",now);
         getWritableDatabase().insertWithOnConflict("outbox",null,v,SQLiteDatabase.CONFLICT_REPLACE);
         saveMessages(user,room,new JSONArray().put(local));
+        String photo = payload.optString("photo", "");
+        if (!photo.isEmpty()) savePhoto(user, room, Long.toString(-now), photo);
     }
     JSONArray pendingForRoom(String user,String room) throws Exception {
         JSONArray result=new JSONArray();
