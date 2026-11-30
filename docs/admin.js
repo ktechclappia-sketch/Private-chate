@@ -178,7 +178,8 @@ async function run(work) {
 }
 function renderMetrics() {
   const s=report.summary;
-  const metrics=[['Registered users',s.registered],['Active access',s.active],['Expired',s.expired],
+  const metrics=[['Registered users',s.registered],['Active users',s.active],
+    ['Inactive users',Math.max(0,Number(s.registered||0)-Number(s.active||0))],['Expired',s.expired],
     ['Free access',s.free_testing],['Deactivated',s.deactivated],['Total collected',amount(s.total_collection_paise)]];
   const container=byId('metrics');container.replaceChildren();
   for (const [title,value] of metrics) {
