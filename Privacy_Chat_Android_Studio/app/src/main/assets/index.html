@@ -26,6 +26,10 @@
       <div class="auth-card">
         <div class="auth-intro"><span class="lock-illustration">♧</span><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle">Sign in to your private space</p></div>
         <form id="auth-form" autocomplete="off">
+          <div id="signup-profile-fields" class="hidden">
+            <label for="auth-full-name">Full name</label><input id="auth-full-name" type="text" minlength="2" maxlength="100" placeholder="Your full name" autocomplete="name">
+            <label for="auth-mobile">Mobile number</label><input id="auth-mobile" type="tel" inputmode="tel" maxlength="18" placeholder="+91 9876543210" autocomplete="tel">
+          </div>
           <label for="auth-email">Email address</label>
           <input id="auth-email" type="email" required placeholder="you@example.com" autocomplete="username">
           <label for="auth-password">Password</label>
@@ -80,6 +84,14 @@
   </div>
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
+  <dialog id="profile-dialog">
+    <form id="profile-form" method="dialog">
+      <h2>Complete your profile</h2><p>Your name and mobile number help the Admin identify your account.</p>
+      <label for="profile-full-name">Full name</label><input id="profile-full-name" type="text" minlength="2" maxlength="100" required autocomplete="name">
+      <label for="profile-mobile">Mobile number</label><input id="profile-mobile" type="tel" inputmode="tel" maxlength="18" required autocomplete="tel">
+      <button type="submit" id="profile-save" class="primary-btn full">Save profile</button>
+    </form>
+  </dialog>
   <script src="app.js"></script>
 </body>
 </html>
