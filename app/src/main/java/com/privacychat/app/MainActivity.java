@@ -1006,7 +1006,7 @@ public class MainActivity extends Activity {
                     }catch(Exception ex){
                         status.setText("Could not open the secure payment page. Please try again.");
                     }
-                }
+                });
             });
         }
         for(int i=0;i<requests.length();i++){
