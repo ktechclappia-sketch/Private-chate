@@ -23,7 +23,8 @@ public class SmokeRunner extends Instrumentation {
     public static class FixtureActivity extends MainActivity {
         static volatile boolean active, enabled, tester, admin;
         static volatile String message;
-        static volatile Intent upi;
+        static volatile Intent checkout;
+        @Override protected String createPaymentLink() { return "https://rzp.io/i/fixture"; }
         @Override protected JSONObject authenticateAccount(String email, String password, boolean signup)
                 throws Exception {
             return new JSONObject().put("access_token", "fixture-access")
@@ -57,7 +58,8 @@ public class SmokeRunner extends Instrumentation {
                 .put("reason", "Synthetic renewal request"));
         }
         @Override public void startActivity(Intent intent) {
-            if(intent.getData()!=null && "upi".equals(intent.getData().getScheme()))upi=intent;
+            if(intent.getData()!=null && "https".equals(intent.getData().getScheme())
+                    && "rzp.io".equals(intent.getData().getHost()))checkout=intent;
             else super.startActivity(intent);
         }
     }
@@ -158,9 +160,10 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Pay ₹100 securely with UPI"),"Disabled account cannot purchase");
             FixtureActivity.enabled=true;FixtureActivity.tester=false;
             click(a,"Refresh access");waitFor(a,"Pay ₹100 securely with UPI",30000);click(a,"Pay ₹100 securely with UPI");
-            check("100.00".equals(FixtureActivity.upi.getData().getQueryParameter("am")),"UPI amount");
-            check("INR".equals(FixtureActivity.upi.getData().getQueryParameter("cu")),"UPI currency");
-            check(CloudConfig.UPI_ID.equals(FixtureActivity.upi.getData().getQueryParameter("pa")),"UPI recipient");
+            check(FixtureActivity.checkout!=null
+                    && "https".equals(FixtureActivity.checkout.getData().getScheme())
+                    && "rzp.io".equals(FixtureActivity.checkout.getData().getHost()),
+                    "Secure checkout link opened");
             waitFor(a,"Reason: Synthetic renewal request",30000);
             click(a,"Resubmit for Admin approval");
             waitFor(a,"Enter a valid UTR number (8–80 letters or digits).",30000);
