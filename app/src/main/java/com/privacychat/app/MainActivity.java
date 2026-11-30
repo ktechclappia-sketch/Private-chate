@@ -885,6 +885,8 @@ public class MainActivity extends Activity {
             JSONObject r=requests.getJSONObject(i);
             String state=r.optString("status","requested");
             label("Previous payment request · "+state.toUpperCase(java.util.Locale.ROOT));
+            String requestReason = r.optString("reason", "").trim();
+            if (!requestReason.isEmpty()) label("Reason: " + requestReason);
             if("pending".equalsIgnoreCase(state)){
                 label("A previous UPI proof is awaiting review. Do not pay it again until its status is resolved.");
             }else if("approved".equalsIgnoreCase(state)){
