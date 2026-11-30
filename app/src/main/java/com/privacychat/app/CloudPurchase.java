@@ -72,4 +72,12 @@ final class CloudPurchase {
   JSONObject body=new JSONObject().put("op","submit_proof").put("args",args);
   request("/rest/v1/rpc/privacy_payment_request_action",token,body);
  }
+ static String createPaymentLink(String token)throws Exception{
+  String response=request("/functions/v1/create-razorpay-payment-link",token,new JSONObject());
+  JSONObject result=new JSONObject(response);
+  String url=result.optString("checkout_url","");
+  if(!url.matches("^https://rzp\\.io/.+"))throw new java.io.IOException("Secure payment link was not returned.");
+  return url;
+ }
+
 }
