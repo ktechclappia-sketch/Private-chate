@@ -174,7 +174,7 @@ public class SmokeRunner extends Instrumentation {
             runOnMainSync(a::onBackPressed);waitFor(a,"Review UPI payments",30000);
             runOnMainSync(a::onBackPressed);waitFor(a,"Unlock",30000);
             unlock(a,"0123");waitFor(a,"Review UPI payments",30000);
-            click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
+            click(a,"My account");waitFor(a,"Sign out",30000);click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
             runOnMainSync(a::finish);waitForIdleSync();
             result.putString("result","PRIVACY_SMOKE_OK");finish(Activity.RESULT_OK,result);
         } catch(Throwable e){android.util.Log.e("PrivacyChatQA","Instrumentation failure",e);result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}
