@@ -37,7 +37,7 @@ async function rpc(base: string, key: string, args: Record<string, unknown>) {
 }
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  const webhookSecret = Deno.env.get("RAZORPAY_WEBHOOK_SECRET") || "";
+  const webhookSecret = (Deno.env.get("RAZORPAY_WEBHOOK_SECRET") || "").trim();
   const keyId = Deno.env.get("RAZORPAY_KEY_ID") || "";
   const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET") || "";
   const base = Deno.env.get("SUPABASE_URL") || "";
