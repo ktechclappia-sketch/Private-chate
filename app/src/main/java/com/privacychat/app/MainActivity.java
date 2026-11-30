@@ -432,8 +432,8 @@ public class MainActivity extends Activity {
             }
 
             boolean admin = access.optBoolean("admin");
-            label(admin ? "Admin · Free testing" : access.optBoolean("free_testing")
-                    ? "Free testing access" : "Active until " + displayValue(access, "end"));
+            String endDate=displayValue(access,"end");
+            label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
             dashboardSection("Conversations");
             LinearLayout chatActions = dashboardRow();
             dashboardButton(chatActions, "New chat", true, () -> entry(false));
@@ -740,7 +740,7 @@ public class MainActivity extends Activity {
         page("My account");button("Dashboard",this::home);button("Lock",this::lock);
         String email=session.optJSONObject("user").optString("email","—");
         label("Verified account: "+email);
-        String state=!a.optBoolean("enabled",true)?"Deactivated":a.optBoolean("active")?(a.optBoolean("admin")?"Admin access":a.optBoolean("free_testing")?"Free testing":"Active"):"Inactive / expired";
+        String state=!a.optBoolean("enabled",true)?"Deactivated":a.optBoolean("active")?(a.optBoolean("admin")?"Admin access":"Active"):"Inactive / expired";
         label("Access: "+state);label("Plan: ₹100 per month");
         label("Subscription start: "+displayValue(a,"start"));label("Subscription end: "+displayValue(a,"end"));
         label("Latest payment: "+displayValue(a,"payment"));
