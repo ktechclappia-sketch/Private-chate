@@ -676,49 +676,37 @@ public class MainActivity extends Activity {
     private void renderSubscription(JSONObject a,JSONArray requests)throws Exception{
         page("private chate · ₹100 per month");
         label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
-        label("Plan: ₹100 per month · UPI: "+CloudConfig.UPI_ID);
-        boolean hasOpenRequest = false;
-        for (int i = 0; i < requests.length(); i++) {
-            if (!"approved".equalsIgnoreCase(requests.getJSONObject(i).optString("status"))) {
-                hasOpenRequest = true;
-                break;
-            }
-        }
-        boolean paymentPending = "pending".equalsIgnoreCase(a.optString("payment"));
-        if (!hasOpenRequest && !paymentPending && !a.optBoolean("admin") && a.optBoolean("enabled", true)) {
-            button("Request subscription renewal", () -> task(() -> {
-                CloudPurchase.requestRenewal(token());
-                return paymentRequests();
-            }, value -> renderSubscription(a, (JSONArray) value)));
-        }
-        if (requests.length() == 0 && paymentPending) {
-            label("Your previous payment is pending Admin approval. Do not submit it again.");
+        label("Plan: ₹100 per month · secure UPI payment");
+        if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
+            button("Pay ₹100 securely with UPI",()->task(
+                ()->CloudPurchase.createPaymentLink(token()),
+                value->{
+                    String checkout=(String)value;
+                    try{
+                        startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(checkout)));
+                        status.setText("Complete the payment in the UPI page, then return and refresh access.");
+                    }catch(Exception ex){
+                        status.setText("Could not open the secure payment page. Please try again.");
+                    }
+                }
+            ));
         }
         for(int i=0;i<requests.length();i++){
-            JSONObject r=requests.getJSONObject(i);String id=r.optString("id"),state=r.optString("status","requested");
-            label("Payment request · "+state.toUpperCase(java.util.Locale.ROOT));
-            label("Reason: "+r.optString("reason","—"));
+            JSONObject r=requests.getJSONObject(i);
+            String state=r.optString("status","requested");
+            label("Previous payment request · "+state.toUpperCase(java.util.Locale.ROOT));
             if("pending".equalsIgnoreCase(state)){
-                label("UTR "+r.optString("utr_number","—")+" · Payment proof submitted for Admin approval.");
+                label("A previous UPI proof is awaiting review. Do not pay it again until its status is resolved.");
             }else if("approved".equalsIgnoreCase(state)){
-                label("Payment approved by Admin.");
+                label("This payment request was approved.");
+            }else if("rejected".equalsIgnoreCase(state)){
+                label("Previous manual payment request was rejected. Use secure payment above for a new payment.");
             }else{
-                if("rejected".equalsIgnoreCase(state))label("Payment was rejected. Review the note: "+r.optString("admin_note","Please resubmit the correct proof."));
-                button("Pay ₹100 with UPI",()->{Uri pay=Uri.parse("upi://pay").buildUpon().appendQueryParameter("pa",CloudConfig.UPI_ID).appendQueryParameter("pn","private chate").appendQueryParameter("am","100.00").appendQueryParameter("cu","INR").build();try{startActivity(new Intent(Intent.ACTION_VIEW,pay));}catch(Exception ex){status.setText("Use the displayed UPI ID in your payment app.");}});
-                EditText utr=field("UTR / transaction number",1);
-                button(pendingPaymentProof!=null&&id.equals(paymentProofRequestId)?"Screenshot attached · choose another":"Attach payment screenshot",()->{
-                    paymentProofRequestId=id;Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-                    try{startActivityForResult(pick,18);}catch(Exception ex){error(ex);}
-                });
-                button("Resubmit for Admin approval",()->{
-                    String number=utr.getText().toString().trim();Uri proof=pendingPaymentProof;
-                    if(!number.matches("[A-Za-z0-9/-]{8,80}")){status.setText("Enter a valid UTR number (8–80 letters or digits).");return;}
-                    if(proof==null||!id.equals(paymentProofRequestId)){status.setText("Attach a screenshot of the payment first.");return;}
-                    task(()->{byte[] bytes=Base64.decode(photo(proof),Base64.DEFAULT);CloudPurchase.submitProof(token(),uid(),id,number,bytes);return null;},v->{
-                        pendingPaymentProof=null;paymentProofRequestId=null;status.setText("Payment proof sent to Admin for approval.");home();
-                    });
-                });
+                label("Use secure payment above. New payments are activated automatically after gateway confirmation.");
             }
+        }
+        if("pending".equalsIgnoreCase(a.optString("payment")) && requests.length()==0){
+            label("A previous UPI payment proof is awaiting review. Contact support before paying again.");
         }
         button("My account",this::account);button("Refresh access",this::home);button("Lock",this::lock);
     }
