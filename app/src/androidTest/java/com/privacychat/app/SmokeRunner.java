@@ -155,9 +155,9 @@ public class SmokeRunner extends Instrumentation {
             // The server fixture changes while the member view is still open; no tap/refresh.
             FixtureActivity.enabled=false;FixtureActivity.active=false;
             waitFor(a,"Account deactivated",35000);
-            check(!visible(a,"Pay ₹100 with UPI"),"Disabled account cannot purchase");
+            check(!visible(a,"Pay ₹100 securely with UPI"),"Disabled account cannot purchase");
             FixtureActivity.enabled=true;FixtureActivity.tester=false;
-            click(a,"Refresh access");waitFor(a,"Pay ₹100 with UPI",30000);click(a,"Pay ₹100 with UPI");
+            click(a,"Refresh access");waitFor(a,"Pay ₹100 securely with UPI",30000);click(a,"Pay ₹100 securely with UPI");
             check("100.00".equals(FixtureActivity.upi.getData().getQueryParameter("am")),"UPI amount");
             check("INR".equals(FixtureActivity.upi.getData().getQueryParameter("cu")),"UPI currency");
             check(CloudConfig.UPI_ID.equals(FixtureActivity.upi.getData().getQueryParameter("pa")),"UPI recipient");
