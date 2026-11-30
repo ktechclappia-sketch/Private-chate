@@ -493,12 +493,65 @@ public class MainActivity extends Activity {
         button(group?"Create":"Invite",()->call(group?"group":"personal",v->home(),group?"title":"email",e.getText().toString()));button("Dashboard",this::home);
     }
     private void thread(JSONObject room,Long before){
-        String id=room.optString("room");page(room.optString("title"));button("Dashboard",this::home);
-        button("Members",()->members(room));button("Latest messages · auto-sync",()->thread(room,null));
-        EditText body=field("Message",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        button("Send",()->call("send",z->thread(room,null),"room",id,"body",body.getText().toString()));
-        button("Choose photo",()->{photoRoom=id;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(intent,17);}catch(Exception ex){error(ex);}});
-        messageList=new LinearLayout(this);messageList.setOrientation(LinearLayout.VERTICAL);root.addView(messageList);
+        String id=room.optString("room");
+        String title=room.optString("title","Chat");
+        page("private chate");
+
+        LinearLayout identity=dashboardRow();
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        identity.setBackground(panel(0xff3c1632,0xff8b3c63,20));
+        identity.setPadding(dp(12),dp(12),dp(12),dp(12));
+        LinearLayout.LayoutParams identityLayout=(LinearLayout.LayoutParams)identity.getLayoutParams();
+        identityLayout.bottomMargin=dp(10);
+
+        TextView avatar=new TextView(this);
+        String first=title.trim();
+        avatar.setText(first.isEmpty()?"C":first.substring(0,1).toUpperCase(java.util.Locale.ROOT));
+        avatar.setTextColor(0xffffedf7);
+        avatar.setTextSize(20);
+        avatar.setTypeface(Typeface.DEFAULT_BOLD);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(panel(0xffa42062,0xffe65a9f,50));
+        identity.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));
+
+        LinearLayout identityText=new LinearLayout(this);
+        identityText.setOrientation(LinearLayout.VERTICAL);
+        identityText.setPadding(dp(12),0,0,0);
+        identity.addView(identityText,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView roomName=new TextView(this);
+        roomName.setText(title);
+        roomName.setTextColor(0xffffedf7);
+        roomName.setTextSize(18);
+        roomName.setTypeface(Typeface.DEFAULT_BOLD);
+        identityText.addView(roomName);
+        TextView roomHint=new TextView(this);
+        roomHint.setText("Private conversation");
+        roomHint.setTextColor(0xffff9bc9);
+        roomHint.setTextSize(12);
+        identityText.addView(roomHint);
+
+        LinearLayout navigation=dashboardRow();
+        dashboardButton(navigation,"Chats",false,this::home);
+        dashboardButton(navigation,"Members",false,()->members(room));
+        dashboardButton(navigation,"Refresh",false,()->thread(room,null));
+
+        messageList=new LinearLayout(this);
+        messageList.setOrientation(LinearLayout.VERTICAL);
+        messageList.setPadding(dp(10),dp(12),dp(10),dp(12));
+        messageList.setBackground(panel(0xff210c1a,0xff51233d,20));
+        LinearLayout.LayoutParams messagesLayout=new LinearLayout.LayoutParams(-1,-2);
+        messagesLayout.bottomMargin=dp(12);
+        root.addView(messageList,messagesLayout);
+
+        EditText body=field("Write a message…",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        LinearLayout composer=dashboardRow();
+        dashboardButton(composer,"Photo",false,()->{
+            photoRoom=id;
+            Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+            try{startActivityForResult(intent,17);}catch(Exception ex){error(ex);}
+        });
+        dashboardButton(composer,"Send",true,()->call("send",z->thread(room,null),"room",id,"body",body.getText().toString()));
+
         newestMessage=0;
         if(before==null)activeRoom=room;
         call("messages",v->{
@@ -510,16 +563,68 @@ public class MainActivity extends Activity {
     }
     private void appendMessages(JSONObject room,JSONArray messages,boolean onlyNew)throws Exception{
         if(messageList==null)return;
+        String myEmail=session==null?"":session.optJSONObject("user").optString("email","");
         for(int i=0;i<messages.length();i++){
-            JSONObject m=messages.getJSONObject(i);long messageId=m.optLong("id");
+            JSONObject m=messages.getJSONObject(i);
+            long messageId=m.optLong("id");
             if(onlyNew&&messageId<=newestMessage)continue;
-            TextView who=new TextView(this);who.setText(m.optString("email")+" · "+m.optString("sent_at"));who.setTextColor(Color.rgb(126,30,77));
-            TextView body=new TextView(this);body.setText(m.optString("body"));body.setTextColor(Color.rgb(65,36,51));
-            messageList.addView(who);messageList.addView(body);
+
+            String sender=m.optString("email","Member");
+            boolean mine=sender.equalsIgnoreCase(myEmail);
+            LinearLayout line=new LinearLayout(this);
+            line.setGravity(mine?Gravity.END:Gravity.START);
+            LinearLayout.LayoutParams lineLayout=new LinearLayout.LayoutParams(-1,-2);
+            lineLayout.bottomMargin=dp(9);
+
+            LinearLayout bubble=new LinearLayout(this);
+            bubble.setOrientation(LinearLayout.VERTICAL);
+            bubble.setPadding(dp(12),dp(9),dp(12),dp(8));
+            bubble.setBackground(panel(mine?0xff8f1b58:0xff35162c,mine?0xffdc5799:0xff75405b,18));
+            bubble.setMaxWidth(getResources().getDisplayMetrics().widthPixels-dp(92));
+            TextView who=new TextView(this);
+            String senderName=sender;
+            int at=senderName.indexOf('@');
+            if(at>0)senderName=senderName.substring(0,at);
+            who.setText(mine?"You":senderName);
+            who.setTextColor(mine?0xffffd2e6:0xffff8fc1);
+            who.setTextSize(12);
+            who.setTypeface(Typeface.DEFAULT_BOLD);
+            bubble.addView(who);
+
+            TextView body=new TextView(this);
+            body.setText(m.optString("body"));
+            body.setTextColor(0xffffedf7);
+            body.setTextSize(16);
+            body.setTextIsSelectable(true);
+            body.setPadding(0,dp(3),0,dp(4));
+            bubble.addView(body);
+
             if(m.optBoolean("photo")){
-                Button viewPhoto=new Button(this);viewPhoto.setText("View photo");viewPhoto.setAllCaps(false);messageList.addView(viewPhoto);
-                viewPhoto.setOnClickListener(v->call("photo",data->{byte[] bytes=Base64.decode((String)data,0);ImageView image=new ImageView(this);image.setAdjustViewBounds(true);image.setImageBitmap(BitmapFactory.decodeByteArray(bytes,0,bytes.length));messageList.addView(image);},"id",m.optLong("id"),"room",room.optString("room")));
+                Button viewPhoto=new Button(this);
+                viewPhoto.setText("View shared photo");
+                viewPhoto.setAllCaps(false);
+                viewPhoto.setTextColor(0xffffedf7);
+                bubble.addView(viewPhoto);
+                viewPhoto.setOnClickListener(v->call("photo",data->{
+                    byte[] bytes=Base64.decode((String)data,0);
+                    ImageView image=new ImageView(this);
+                    image.setAdjustViewBounds(true);
+                    image.setMaxHeight(dp(260));
+                    image.setImageBitmap(BitmapFactory.decodeByteArray(bytes,0,bytes.length));
+                    bubble.addView(image);
+                },"id",m.optLong("id"),"room",room.optString("room")));
             }
+
+            String sent=m.optString("sent_at","");
+            String time=sent.length()>=16?sent.substring(11,16):sent;
+            TextView stamp=new TextView(this);
+            stamp.setText(time);
+            stamp.setTextColor(0xffffb3d2);
+            stamp.setTextSize(11);
+            stamp.setGravity(Gravity.END);
+            bubble.addView(stamp);
+            line.addView(bubble,new LinearLayout.LayoutParams(-2,-2));
+            messageList.addView(line,lineLayout);
             if(messageId>newestMessage)newestMessage=messageId;
         }
         if(pageScroll!=null)pageScroll.post(()->pageScroll.fullScroll(android.view.View.FOCUS_DOWN));
