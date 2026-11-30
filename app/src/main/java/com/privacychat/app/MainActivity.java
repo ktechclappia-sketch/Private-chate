@@ -367,8 +367,11 @@ public class MainActivity extends Activity {
         JSONArray pending = offlineStore.pending(uid());
         for (int i = 0; i < pending.length(); i++) {
             JSONObject message = pending.getJSONObject(i);
-            try { rpc("send", message); }
-            catch (Exception interrupted) { break; }
+            try {
+                JSONObject request = new JSONObject(message.toString());
+                request.remove("_local_email");
+                rpc("send", request);
+            } catch (Exception interrupted) { break; }
         }
     }
     private void call(String op,Done done,Object... pairs){task(()->rpc(op,args(pairs)),done);}
