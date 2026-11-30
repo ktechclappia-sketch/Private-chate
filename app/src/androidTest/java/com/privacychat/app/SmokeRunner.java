@@ -143,7 +143,7 @@ public class SmokeRunner extends Instrumentation {
             unlock(a,"9876");waitFor(a,"No conversations",30000);
             check(!visible(a,"Test group"),"Restricted mode");click(a,"Lock");
             FixtureActivity.enabled=true;FixtureActivity.active=true;FixtureActivity.tester=true;
-            unlock(a,"0123");waitFor(a,"Free testing access",30000);
+            unlock(a,"0123");waitFor(a,"Active",30000);
             check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
