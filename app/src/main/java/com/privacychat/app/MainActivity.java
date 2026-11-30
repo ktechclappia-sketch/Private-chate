@@ -42,7 +42,10 @@ public class MainActivity extends Activity {
     private SessionVault vault;
     private OfflineStore offlineStore;
     private JSONObject session;
-    private boolean paymentReturnPending;
+    private boolean paymentReturnPending, paymentConfirmationPending;
+    private int paymentCheckCount;
+    private final Runnable paymentConfirmationPoll = this::pollPaymentConfirmation;
+    private final Runnable offlineSync = this::syncIfConnected;
     private int screen;
     private String currentPageTitle = "";
     private boolean busy, foreground, owner, unlocked, settingSecrets;
@@ -362,6 +365,32 @@ public class MainActivity extends Activity {
         }
         return value;
     }
+    private void syncIfConnected() {
+        if (!owner || !foreground || !online()) return;
+        queue.execute(() -> { try { syncOutbox(); } catch (Exception ignored) { } });
+        timer.postDelayed(offlineSync, 15000);
+    }
+    private void pollPaymentConfirmation() {
+        if (!paymentConfirmationPending || !owner || !foreground) return;
+        if (!online()) { timer.postDelayed(paymentConfirmationPoll, 5000); return; }
+        if (paymentCheckCount++ >= 24) {
+            paymentConfirmationPending = false;
+            if (status != null) status.setText("Payment verification is taking longer. Use Refresh access; do not pay again until the payment status is checked.");
+            return;
+        }
+        queue.execute(() -> {
+            try {
+                JSONObject access = (JSONObject) rpc("access", new JSONObject());
+                runOnUiThread(() -> {
+                    if (isDestroyed() || !owner) return;
+                    if (access.optBoolean("active")) home();
+                    else timer.postDelayed(paymentConfirmationPoll, 5000);
+                });
+            } catch (Exception ignored) {
+                timer.postDelayed(paymentConfirmationPoll, 5000);
+            }
+        });
+    }
     private void syncOutbox() throws Exception {
         if (!online() || session == null) return;
         JSONArray pending = offlineStore.pending(uid());
@@ -493,6 +522,8 @@ public class MainActivity extends Activity {
 
     private void home() {
         page("private chate");
+        timer.removeCallbacks(offlineSync);
+        timer.postDelayed(offlineSync, 1000);
         portrait("Your chats", 148);
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "My account", false, this::account);
@@ -504,11 +535,13 @@ public class MainActivity extends Activity {
             scheduleAccessCheck();
             if (paymentReturnPending) {
                 paymentReturnPending = false;
-                if (access.optBoolean("active")) {
-                    Toast.makeText(this, "Payment confirmed · subscription active", Toast.LENGTH_LONG).show();
-                } else {
-                    label("Payment return received. Waiting for Razorpay confirmation; tap Refresh access shortly.");
-                }
+                paymentConfirmationPending = !access.optBoolean("active");
+                paymentCheckCount = 0;
+            }
+            if (access.optBoolean("active") && paymentConfirmationPending) {
+                paymentConfirmationPending = false;
+                timer.removeCallbacks(paymentConfirmationPoll);
+                Toast.makeText(this, "Payment confirmed · subscription active", Toast.LENGTH_LONG).show();
             }
             if (!access.optBoolean("enabled", true)) {
                 clearAttachments();
@@ -953,7 +986,12 @@ public class MainActivity extends Activity {
     private void renderSubscription(JSONObject a,JSONArray requests)throws Exception{
         page("private chate · ₹100 per month");
         label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
-        label("Plan: ₹100 per month · secure UPI payment");
+        label("Plan: ₹100 per month · secure online UPI payment");
+        if (paymentConfirmationPending) {
+            label("Checking Razorpay confirmation automatically. Access turns on after the verified payment reaches the server.");
+            timer.removeCallbacks(paymentConfirmationPoll);
+            timer.postDelayed(paymentConfirmationPoll, 5000);
+        }
         if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
             label("Payments need an internet connection. After payment, the app returns here and checks activation automatically.");
             button("Pay ₹100 securely with UPI",()->{
