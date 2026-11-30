@@ -191,6 +191,11 @@ public class MainActivity extends Activity {
             password.requestFocus();
             return;
         }
+        if (signup && pass.length() < 8) {
+            status.setText("Account password must be at least 8 characters. The 4-digit app PIN is set after sign-in.");
+            password.requestFocus();
+            return;
+        }
         password.setText("");
         task(()->{
             JSONObject result = authenticateAccount(address, pass, signup);
@@ -641,7 +646,12 @@ public class MainActivity extends Activity {
                     timer.postDelayed(messagePoll,5000);
                 });
             }catch(Exception e){
-                runOnUiThread(()->{if(version==screen&&activeRoom==room&&owner&&foreground&&!isDestroyed())timer.postDelayed(messagePoll,5000);});
+                runOnUiThread(()->{
+                    if(version==screen&&activeRoom==room&&owner&&foreground&&!isDestroyed()){
+                        status.setText("Message sync failed: "+(e.getMessage()==null?"request failed":e.getMessage()));
+                        timer.postDelayed(messagePoll,5000);
+                    }
+                });
             }
         });
     }
