@@ -495,7 +495,7 @@ public class MainActivity extends Activity {
     private void thread(JSONObject room,Long before){
         String id=room.optString("room");
         String title=room.optString("title","Chat");
-        page("private chate");
+        page("Conversation");
 
         LinearLayout identity=dashboardRow();
         identity.setGravity(Gravity.CENTER_VERTICAL);
