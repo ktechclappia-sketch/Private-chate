@@ -19,17 +19,22 @@ final class CloudPurchase {
  c.setRequestProperty("Authorization","Bearer "+token);
  if(body!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");try(java.io.OutputStream o=c.getOutputStream()){o.write(body.toString().getBytes(StandardCharsets.UTF_8));}}
  int code=c.getResponseCode();
- if(code==409 && path.equals("/rest/v1/rpc/privacy_chat_action")){
-  try(InputStream in=c.getErrorStream()){
-   if(in!=null && "PT409".equals(new JSONObject(readError(in)).optString("code")))
-    throw new InactiveDeviceException();
-  } catch(org.json.JSONException ignored){ /* Other HTTP conflicts use the default error. */ }
+ if(code<200||code>=300){
+  String responseBody=readError(c.getErrorStream());
+  if(code==409 && path.equals("/rest/v1/rpc/privacy_chat_action")){
+   try{
+    if("PT409".equals(new JSONObject(responseBody).optString("code")))
+     throw new InactiveDeviceException();
+   }catch(org.json.JSONException ignored){ /* Use the server message for non-session conflicts. */ }
+  }
+  String detail=errorDetail(responseBody);
+  throw new java.io.IOException("Cloud request failed ("+code+")"+(detail.isEmpty()?"":": "+detail));
  }
- if(code<200||code>=300)throw new java.io.IOException("Cloud request failed: "+code);
  try(java.io.InputStream in=c.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toString("UTF-8");}
  }finally{c.disconnect();}
  }
  private static String readError(InputStream in) throws java.io.IOException {
+  if(in==null)return "";
   byte[] buffer=new byte[2048];
   java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
   int remaining=8192;
@@ -40,6 +45,20 @@ final class CloudPurchase {
    remaining-=read;
   }
   return out.toString("UTF-8");
+ }
+ private static String errorDetail(String raw){
+  if(raw==null||raw.trim().isEmpty())return "";
+  try{
+   JSONObject error=new JSONObject(raw);
+   String message=error.optString("message",error.optString("msg",error.optString("error_description",error.optString("error",""))));
+   String details=error.optString("details","");
+   String hint=error.optString("hint","");
+   if(!details.isEmpty())message+=(message.isEmpty()?"":" · ")+details;
+   if(!hint.isEmpty())message+=(message.isEmpty()?"":" · ")+hint;
+   if(!message.isEmpty())return message.length()>500?message.substring(0,500):message;
+  }catch(org.json.JSONException ignored){ /* Fall back to the response text. */ }
+  String text=raw.trim();
+  return text.length()>500?text.substring(0,500):text;
  }
  static JSONArray subscription(String token)throws Exception{return new JSONArray(request("/rest/v1/privacy_subscriptions?select=starts_at,ends_at",token,null));}
  static void requestRenewal(String token)throws Exception{
