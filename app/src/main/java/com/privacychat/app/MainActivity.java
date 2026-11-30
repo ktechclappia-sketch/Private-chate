@@ -1,6 +1,7 @@
 package com.privacychat.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
 import android.content.Intent;
@@ -15,7 +16,19 @@ import android.view.ViewGroup;
 import android.util.Base64;
 import android.widget.*;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import org.json.*;
@@ -434,6 +447,8 @@ public class MainActivity extends Activity {
             boolean admin = access.optBoolean("admin");
             String endDate=displayValue(access,"end");
             label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
+            label("Chats and photos are cleared daily after 12:00 AM IST. Save a backup before midnight.");
+            dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
             dashboardSection("Conversations");
             LinearLayout chatActions = dashboardRow();
             dashboardButton(chatActions, "New chat", true, () -> entry(false));
@@ -488,14 +503,178 @@ public class MainActivity extends Activity {
             });
         });
     }
+    private void confirmBackup() {
+        new AlertDialog.Builder(this)
+                .setTitle("Back up private chats")
+                .setMessage("This ZIP contains your accessible chats and shared photos. It is not password-protected. Save it somewhere private before the daily chat cleanup.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Choose location", (dialog, which) -> {
+                    String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/zip")
+                            .putExtra(Intent.EXTRA_TITLE, "PrivacyChat_Backup_" + stamp + ".zip");
+                    try { startActivityForResult(intent, 19); }
+                    catch (Exception e) { status.setText("Could not open the file picker."); }
+                })
+                .show();
+    }
+
+    private Object exportBackup(Uri destination) throws Exception {
+        File work = new File(getCacheDir(), "privacy-chat-backup-" + System.currentTimeMillis());
+        File photos = new File(work, "photos");
+        if (!photos.mkdirs() && !photos.isDirectory()) throw new Exception("Could not prepare backup storage.");
+        File messagesFile = new File(work, "messages.jsonl");
+        File roomsFile = new File(work, "conversations.json");
+        JSONArray rooms = (JSONArray) rpc("rooms", new JSONObject());
+        JSONArray exportedRooms = new JSONArray();
+        int messageCount = 0;
+        int photoCount = 0;
+        try {
+            try (Writer writer = new OutputStreamWriter(new FileOutputStream(messagesFile), StandardCharsets.UTF_8)) {
+                for (int roomIndex = 0; roomIndex < rooms.length(); roomIndex++) {
+                    JSONObject room = rooms.getJSONObject(roomIndex);
+                    if (!room.optBoolean("accepted")) continue;
+                    String roomId = room.optString("room");
+                    JSONObject roomInfo = new JSONObject();
+                    roomInfo.put("room_id", roomId);
+                    roomInfo.put("title", room.optString("title", "Chat"));
+                    roomInfo.put("kind", room.optString("kind", "personal"));
+                    exportedRooms.put(roomInfo);
+
+                    Long before = null;
+                    while (true) {
+                        JSONObject request = args("room", roomId);
+                        if (before != null) request.put("before", before);
+                        JSONArray page = (JSONArray) rpc("messages", request);
+                        if (page.length() == 0) break;
+                        for (int i = 0; i < page.length(); i++) {
+                            JSONObject message = page.getJSONObject(i);
+                            JSONObject record = new JSONObject();
+                            record.put("room_id", roomId);
+                            record.put("conversation", room.optString("title", "Chat"));
+                            record.put("message_id", message.optLong("id"));
+                            record.put("sender", message.optString("email", "Member"));
+                            record.put("body", message.optString("body", ""));
+                            record.put("sent_at", message.optString("sent_at", ""));
+                            if (message.optBoolean("photo")) {
+                                long messageId = message.optLong("id");
+                                Object photoResult = rpc("photo", args("room", roomId, "id", messageId));
+                                if (!(photoResult instanceof String)) throw new Exception("A shared photo could not be read; backup was stopped.");
+                                byte[] bytes = Base64.decode((String) photoResult, Base64.DEFAULT);
+                                String photoName = "photos/" + roomId + "_" + messageId + ".jpg";
+                                File photoFile = new File(photos, roomId + "_" + messageId + ".jpg");
+                                try (OutputStream out = new FileOutputStream(photoFile)) { out.write(bytes); }
+                                record.put("photo_file", photoName);
+                                photoCount++;
+                            } else {
+                                record.put("photo_file", JSONObject.NULL);
+                            }
+                            writer.write(record.toString());
+                            writer.write("\n");
+                            messageCount++;
+                        }
+                        if (page.length() < 40) break;
+                        before = page.getJSONObject(0).optLong("id");
+                    }
+                }
+            }
+            try (Writer writer = new OutputStreamWriter(new FileOutputStream(roomsFile), StandardCharsets.UTF_8)) {
+                writer.write(exportedRooms.toString(2));
+            }
+            try (OutputStream raw = getContentResolver().openOutputStream(destination);
+                 ZipOutputStream zip = new ZipOutputStream(raw, StandardCharsets.UTF_8)) {
+                if (raw == null) throw new Exception("Could not write the selected backup file.");
+                putZipFile(zip, messagesFile, "messages.jsonl");
+                putZipFile(zip, roomsFile, "conversations.json");
+                File[] photoFiles = photos.listFiles();
+                if (photoFiles != null) for (File photoFile : photoFiles) {
+                    putZipFile(zip, photoFile, "photos/" + photoFile.getName());
+                }
+                zip.putNextEntry(new ZipEntry("README.txt"));
+                zip.write(("Privacy Chat backup\nContains accessible conversations and shared JPG photos.\n"
+                        + "Messages are in UTF-8 JSON Lines format; conversations.json lists the chats.\n"
+                        + "This archive is not password-protected. Keep it in a private location.\n")
+                        .getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            return new JSONObject().put("messages", messageCount).put("photos", photoCount);
+        } finally {
+            deleteBackupTree(work);
+        }
+    }
+
+    private static void putZipFile(ZipOutputStream zip, File file, String entryName) throws Exception {
+        zip.putNextEntry(new ZipEntry(entryName));
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) zip.write(buffer, 0, count);
+        }
+        zip.closeEntry();
+    }
+
+    private static void deleteBackupTree(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteBackupTree(child);
+        file.delete();
+    }
+
     private void entry(boolean group){
         page(group?"New group":"Personal chat");EditText e=field(group?"Group name":"Registered contact email",group?1:33);
         button(group?"Create":"Invite",()->call(group?"group":"personal",v->home(),group?"title":"email",e.getText().toString()));button("Dashboard",this::home);
     }
+    private void conversationPage(String title) {
+        currentPageTitle = title;
+        timer.removeCallbacks(messagePoll);
+        activeRoom = null;
+        messageList = null;
+        screen++;
+        busy = false;
+        settingSecrets = false;
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(12), dp(16), dp(10));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff360f2b, 0xff180915, 0xff180915}));
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(dp(16) + insets.getSystemWindowInsetLeft(),
+                    dp(12) + insets.getSystemWindowInsetTop(),
+                    dp(16) + insets.getSystemWindowInsetRight(),
+                    dp(10) + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        root.requestApplyInsets();
+
+        TextView heading = label(title);
+        heading.setTextSize(27);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setTextColor(0xffffedf7);
+        status = label("");
+        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+    }
+
+    private void conversationMessagesViewport() {
+        pageScroll = new ScrollView(this);
+        pageScroll.setFillViewport(true);
+        messageList = new LinearLayout(this);
+        messageList.setOrientation(LinearLayout.VERTICAL);
+        messageList.setPadding(dp(10), dp(12), dp(10), dp(12));
+        messageList.setBackground(panel(0xff210c1a, 0xff51233d, 20));
+        pageScroll.addView(messageList, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams viewportLayout = new LinearLayout.LayoutParams(-1, 0, 1f);
+        viewportLayout.bottomMargin = dp(8);
+        root.addView(pageScroll, viewportLayout);
+    }
+
     private void thread(JSONObject room,Long before){
         String id=room.optString("room");
         String title=room.optString("title","Chat");
-        page("Conversation");
+        conversationPage("Conversation");
 
         LinearLayout identity=dashboardRow();
         identity.setGravity(Gravity.CENTER_VERTICAL);
@@ -531,20 +710,14 @@ public class MainActivity extends Activity {
         identityText.addView(roomHint);
 
         LinearLayout navigation=dashboardRow();
-        dashboardButton(navigation,"Chats",false,this::home);
         dashboardButton(navigation,"Members",false,()->members(room));
         dashboardButton(navigation,"Refresh",false,()->thread(room,null));
-
-        messageList=new LinearLayout(this);
-        messageList.setOrientation(LinearLayout.VERTICAL);
-        messageList.setPadding(dp(10),dp(12),dp(10),dp(12));
-        messageList.setBackground(panel(0xff210c1a,0xff51233d,20));
-        LinearLayout.LayoutParams messagesLayout=new LinearLayout.LayoutParams(-1,-2);
-        messagesLayout.bottomMargin=dp(12);
-        root.addView(messageList,messagesLayout);
+        conversationMessagesViewport();
 
         EditText body=field("Write a message…",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        body.setMaxLines(3);
         LinearLayout composer=dashboardRow();
+        dashboardButton(composer,"Chats",false,this::home);
         dashboardButton(composer,"Photo",false,()->{
             photoRoom=id;
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
@@ -650,7 +823,20 @@ public class MainActivity extends Activity {
         if(room.optBoolean("owner")&&"group".equals(room.optString("kind"))){EditText e=field("Registered member email",33);button("Invite member",()->call("invite",v->members(room),"room",id,"email",e.getText().toString()));}
         call("members",v->{JSONArray list=(JSONArray)v;for(int i=0;i<list.length();i++){JSONObject m=list.getJSONObject(i);label(m.optString("email")+(m.optBoolean("accepted")?"":" · Invited"));if(m.optBoolean("removable"))button("Remove "+m.optString("email"),()->call("remove",z->members(room),"room",id,"person",m.optString("person")));}},"room",id);
     }
-    @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(result==RESULT_OK&&data!=null){if(req==17)pendingPhoto=data.getData();else if(req==18){pendingPaymentProof=data.getData();status.setText("Unlock and reopen the payment request to submit the attached screenshot.");}}}
+    @Override protected void onActivityResult(int req,int result,Intent data){
+        super.onActivityResult(req,result,data);
+        if(result!=RESULT_OK||data==null)return;
+        if(req==17)pendingPhoto=data.getData();
+        else if(req==18){pendingPaymentProof=data.getData();status.setText("Unlock and reopen the payment request to submit the attached screenshot.");}
+        else if(req==19){
+            Uri destination=data.getData();
+            task(()->exportBackup(destination), value->{
+                JSONObject summary=(JSONObject)value;
+                Toast.makeText(this,"Backup saved · "+summary.optInt("messages")+" messages · "+summary.optInt("photos")+" photos",Toast.LENGTH_LONG).show();
+                status.setText("Backup saved to the selected location.");
+            });
+        }
+    }
     private String photo(Uri uri)throws Exception{
         BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;
         try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,opt);}
@@ -669,6 +855,10 @@ public class MainActivity extends Activity {
     protected JSONArray paymentRequests() throws Exception {
         return CloudPurchase.paymentRequests(token());
     }
+
+    protected String paymentCheckoutUrl() throws Exception {
+        return CloudPurchase.createPaymentLink(token());
+    }
     private void subscription(JSONObject a){
         page("private chate · ₹100 per month");label("Loading payment requests…");
         task(this::paymentRequests,value->renderSubscription(a,(JSONArray)value));
@@ -679,12 +869,12 @@ public class MainActivity extends Activity {
         label("Plan: ₹100 per month · secure UPI payment");
         if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
             button("Pay ₹100 securely with UPI",()->task(
-                ()->CloudPurchase.createPaymentLink(token()),
+                this::paymentCheckoutUrl,
                 value->{
                     String checkout=(String)value;
                     try{
                         startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(checkout)));
-                        status.setText("Complete the payment in the UPI page, then return and refresh access.");
+                        status.setText("Complete payment on the secure page, then return and refresh access.");
                     }catch(Exception ex){
                         status.setText("Could not open the secure payment page. Please try again.");
                     }
@@ -695,6 +885,8 @@ public class MainActivity extends Activity {
             JSONObject r=requests.getJSONObject(i);
             String state=r.optString("status","requested");
             label("Previous payment request · "+state.toUpperCase(java.util.Locale.ROOT));
+            String requestReason = r.optString("reason", "").trim();
+            if (!requestReason.isEmpty()) label("Reason: " + requestReason);
             if("pending".equalsIgnoreCase(state)){
                 label("A previous UPI proof is awaiting review. Do not pay it again until its status is resolved.");
             }else if("approved".equalsIgnoreCase(state)){

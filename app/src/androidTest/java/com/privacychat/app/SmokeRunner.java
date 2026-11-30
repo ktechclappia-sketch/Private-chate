@@ -23,7 +23,7 @@ public class SmokeRunner extends Instrumentation {
     public static class FixtureActivity extends MainActivity {
         static volatile boolean active, enabled, tester, admin;
         static volatile String message;
-        static volatile Intent upi;
+        static volatile Intent checkout;
         @Override protected JSONObject authenticateAccount(String email, String password, boolean signup)
                 throws Exception {
             return new JSONObject().put("access_token", "fixture-access")
@@ -56,9 +56,11 @@ public class SmokeRunner extends Instrumentation {
                 .put("status", "requested")
                 .put("reason", "Synthetic renewal request"));
         }
+        @Override protected String paymentCheckoutUrl() {
+            return "https://checkout.example.invalid/pay";
+        }
         @Override public void startActivity(Intent intent) {
-            if(intent.getData()!=null && "upi".equals(intent.getData().getScheme()))upi=intent;
-            else super.startActivity(intent);
+            checkout = intent;
         }
     }
 
@@ -155,18 +157,16 @@ public class SmokeRunner extends Instrumentation {
             // The server fixture changes while the member view is still open; no tap/refresh.
             FixtureActivity.enabled=false;FixtureActivity.active=false;
             waitFor(a,"Account deactivated",35000);
-            check(!visible(a,"Pay ₹100 with UPI"),"Disabled account cannot purchase");
+            check(!visible(a,"Pay ₹100 securely with UPI"),"Disabled account cannot purchase");
             FixtureActivity.enabled=true;FixtureActivity.tester=false;
-            click(a,"Refresh access");waitFor(a,"Pay ₹100 with UPI",30000);click(a,"Pay ₹100 with UPI");
-            check("100.00".equals(FixtureActivity.upi.getData().getQueryParameter("am")),"UPI amount");
-            check("INR".equals(FixtureActivity.upi.getData().getQueryParameter("cu")),"UPI currency");
-            check(CloudConfig.UPI_ID.equals(FixtureActivity.upi.getData().getQueryParameter("pa")),"UPI recipient");
+            click(a,"Refresh access");waitFor(a,"Pay ₹100 securely with UPI",30000);click(a,"Pay ₹100 securely with UPI");
+            waitFor(a,"Complete payment on the secure page, then return and refresh access.",30000);
+            check(FixtureActivity.checkout!=null,"Hosted checkout opens");
+            check("https".equals(FixtureActivity.checkout.getData().getScheme()),"Hosted checkout uses HTTPS");
+            check("checkout.example.invalid".equals(FixtureActivity.checkout.getData().getHost()),"Hosted checkout destination");
             waitFor(a,"Reason: Synthetic renewal request",30000);
-            click(a,"Resubmit for Admin approval");
-            waitFor(a,"Enter a valid UTR number (8–80 letters or digits).",30000);
-            fill(a,"UTR / transaction number","SYNTHETIC1234");
-            click(a,"Resubmit for Admin approval");
-            waitFor(a,"Attach a screenshot of the payment first.",30000);
+            // Current checkout flow uses the hosted gateway. A previously rejected/manual
+            // proof is not resubmitted from this screen; admin review remains a separate path.
             FixtureActivity.admin=true;FixtureActivity.active=true;click(a,"Refresh access");
             click(a,"Review UPI payments");waitFor(a,"No pending payments",30000);
             runOnMainSync(()->{callActivityOnPause(a);callActivityOnResume(a);});
