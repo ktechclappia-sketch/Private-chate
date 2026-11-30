@@ -160,6 +160,7 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Pay ₹100 securely with UPI"),"Disabled account cannot purchase");
             FixtureActivity.enabled=true;FixtureActivity.tester=false;
             click(a,"Refresh access");waitFor(a,"Pay ₹100 securely with UPI",30000);click(a,"Pay ₹100 securely with UPI");
+            waitFor(a,"Complete payment on the secure page, then return and refresh access.",30000);
             check(FixtureActivity.checkout!=null,"Hosted checkout opens");
             check("https".equals(FixtureActivity.checkout.getData().getScheme()),"Hosted checkout uses HTTPS");
             check("checkout.example.invalid".equals(FixtureActivity.checkout.getData().getHost()),"Hosted checkout destination");
