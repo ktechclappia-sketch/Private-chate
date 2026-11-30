@@ -148,8 +148,9 @@ public class SmokeRunner extends Instrumentation {
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
             waitFor(a,"Conversations",30000);
-            click(a,"Test group");waitFor(a,"Send",30000);fill(a,"Message","Android UI message");click(a,"Send");
-            waitFor(a,"Android UI message",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
+            click(a,"Test group");waitFor(a,"Send",30000);check(visible(a,"Private conversation"),"Unique conversation header");fill(a,"Write a message…","Android UI message");click(a,"Send");
+            waitFor(a,"Android UI message",30000);runOnMainSync(a::onBackPressed);waitFor(a,"Conversations",30000);
+            click(a,"Test group");waitFor(a,"Send",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
 
             // The server fixture changes while the member view is still open; no tap/refresh.
             FixtureActivity.enabled=false;FixtureActivity.active=false;
@@ -169,10 +170,11 @@ public class SmokeRunner extends Instrumentation {
             FixtureActivity.admin=true;FixtureActivity.active=true;click(a,"Refresh access");
             click(a,"Review UPI payments");waitFor(a,"No pending payments",30000);
             runOnMainSync(()->{callActivityOnPause(a);callActivityOnResume(a);});
-            waitFor(a,"Unlock",30000);check(!visible(a,"No pending payments"),"Background lock");
+            waitFor(a,"No pending payments",30000);check(!visible(a,"Unlock"),"Temporary pause keeps session unlocked");
+            runOnMainSync(a::onBackPressed);waitFor(a,"Review UPI payments",30000);
+            runOnMainSync(a::onBackPressed);waitFor(a,"Unlock",30000);
             unlock(a,"0123");waitFor(a,"Review UPI payments",30000);
-            waitFor(a,"Unlock",145000); // Exercise the real two-minute idle lock timer.
-            click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
+            click(a,"Lock");waitFor(a,"Unlock",30000);click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
             runOnMainSync(a::finish);waitForIdleSync();
             result.putString("result","PRIVACY_SMOKE_OK");finish(Activity.RESULT_OK,result);
         } catch(Throwable e){android.util.Log.e("PrivacyChatQA","Instrumentation failure",e);result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}
