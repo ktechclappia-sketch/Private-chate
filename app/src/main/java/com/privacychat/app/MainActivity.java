@@ -679,6 +679,9 @@ public class MainActivity extends Activity {
     protected JSONArray paymentRequests() throws Exception {
         return CloudPurchase.paymentRequests(token());
     }
+    protected String createPaymentLink() throws Exception {
+        return CloudPurchase.createPaymentLink(token());
+    }
     private void subscription(JSONObject a){
         page("private chate · ₹100 per month");label("Loading payment requests…");
         task(this::paymentRequests,value->renderSubscription(a,(JSONArray)value));
@@ -689,7 +692,7 @@ public class MainActivity extends Activity {
         label("Plan: ₹100 per month · secure UPI payment");
         if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
             button("Pay ₹100 securely with UPI",()->task(
-                ()->CloudPurchase.createPaymentLink(token()),
+                this::createPaymentLink,
                 value->{
                     String checkout=(String)value;
                     try{
