@@ -580,7 +580,6 @@ public class MainActivity extends Activity {
             bubble.setOrientation(LinearLayout.VERTICAL);
             bubble.setPadding(dp(12),dp(9),dp(12),dp(8));
             bubble.setBackground(panel(mine?0xff8f1b58:0xff35162c,mine?0xffdc5799:0xff75405b,18));
-            bubble.setMaxWidth(getResources().getDisplayMetrics().widthPixels-dp(92));
             TextView who=new TextView(this);
             String senderName=sender;
             int at=senderName.indexOf('@');
@@ -595,6 +594,7 @@ public class MainActivity extends Activity {
             body.setText(m.optString("body"));
             body.setTextColor(0xffffedf7);
             body.setTextSize(16);
+            body.setMaxWidth(getResources().getDisplayMetrics().widthPixels-dp(92));
             body.setTextIsSelectable(true);
             body.setPadding(0,dp(3),0,dp(4));
             bubble.addView(body);
