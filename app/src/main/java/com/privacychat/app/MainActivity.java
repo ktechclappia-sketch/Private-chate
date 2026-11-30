@@ -656,6 +656,9 @@ public class MainActivity extends Activity {
         status = label("");
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
 
+    }
+
+    private void conversationMessagesViewport() {
         pageScroll = new ScrollView(this);
         pageScroll.setFillViewport(true);
         messageList = new LinearLayout(this);
@@ -709,6 +712,7 @@ public class MainActivity extends Activity {
         LinearLayout navigation=dashboardRow();
         dashboardButton(navigation,"Members",false,()->members(room));
         dashboardButton(navigation,"Refresh",false,()->thread(room,null));
+        conversationMessagesViewport();
 
         EditText body=field("Write a message…",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         body.setMaxLines(3);
