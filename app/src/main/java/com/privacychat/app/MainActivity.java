@@ -874,7 +874,7 @@ public class MainActivity extends Activity {
                     String checkout=(String)value;
                     try{
                         startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(checkout)));
-                        status.setText("Complete the payment in the UPI page, then return and refresh access.");
+                        status.setText("Complete payment on the secure page, then return and refresh access.");
                     }catch(Exception ex){
                         status.setText("Could not open the secure payment page. Please try again.");
                     }
