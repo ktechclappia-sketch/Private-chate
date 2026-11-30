@@ -625,10 +625,53 @@ public class MainActivity extends Activity {
         page(group?"New group":"Personal chat");EditText e=field(group?"Group name":"Registered contact email",group?1:33);
         button(group?"Create":"Invite",()->call(group?"group":"personal",v->home(),group?"title":"email",e.getText().toString()));button("Dashboard",this::home);
     }
+    private void conversationPage(String title) {
+        currentPageTitle = title;
+        timer.removeCallbacks(messagePoll);
+        activeRoom = null;
+        messageList = null;
+        screen++;
+        busy = false;
+        settingSecrets = false;
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(12), dp(16), dp(10));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff360f2b, 0xff180915, 0xff180915}));
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(dp(16) + insets.getSystemWindowInsetLeft(),
+                    dp(12) + insets.getSystemWindowInsetTop(),
+                    dp(16) + insets.getSystemWindowInsetRight(),
+                    dp(10) + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        root.requestApplyInsets();
+
+        TextView heading = label(title);
+        heading.setTextSize(27);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setTextColor(0xffffedf7);
+        status = label("");
+        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        pageScroll = new ScrollView(this);
+        pageScroll.setFillViewport(true);
+        messageList = new LinearLayout(this);
+        messageList.setOrientation(LinearLayout.VERTICAL);
+        messageList.setPadding(dp(10), dp(12), dp(10), dp(12));
+        messageList.setBackground(panel(0xff210c1a, 0xff51233d, 20));
+        pageScroll.addView(messageList, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams viewportLayout = new LinearLayout.LayoutParams(-1, 0, 1f);
+        viewportLayout.bottomMargin = dp(8);
+        root.addView(pageScroll, viewportLayout);
+    }
+
     private void thread(JSONObject room,Long before){
         String id=room.optString("room");
         String title=room.optString("title","Chat");
-        page("Conversation");
+        conversationPage("Conversation");
 
         LinearLayout identity=dashboardRow();
         identity.setGravity(Gravity.CENTER_VERTICAL);
@@ -664,20 +707,13 @@ public class MainActivity extends Activity {
         identityText.addView(roomHint);
 
         LinearLayout navigation=dashboardRow();
-        dashboardButton(navigation,"Chats",false,this::home);
         dashboardButton(navigation,"Members",false,()->members(room));
         dashboardButton(navigation,"Refresh",false,()->thread(room,null));
 
-        messageList=new LinearLayout(this);
-        messageList.setOrientation(LinearLayout.VERTICAL);
-        messageList.setPadding(dp(10),dp(12),dp(10),dp(12));
-        messageList.setBackground(panel(0xff210c1a,0xff51233d,20));
-        LinearLayout.LayoutParams messagesLayout=new LinearLayout.LayoutParams(-1,-2);
-        messagesLayout.bottomMargin=dp(12);
-        root.addView(messageList,messagesLayout);
-
         EditText body=field("Write a message…",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        body.setMaxLines(3);
         LinearLayout composer=dashboardRow();
+        dashboardButton(composer,"Chats",false,this::home);
         dashboardButton(composer,"Photo",false,()->{
             photoRoom=id;
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
