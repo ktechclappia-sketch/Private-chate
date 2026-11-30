@@ -165,11 +165,8 @@ public class SmokeRunner extends Instrumentation {
             check("https".equals(FixtureActivity.checkout.getData().getScheme()),"Hosted checkout uses HTTPS");
             check("checkout.example.invalid".equals(FixtureActivity.checkout.getData().getHost()),"Hosted checkout destination");
             waitFor(a,"Reason: Synthetic renewal request",30000);
-            click(a,"Resubmit for Admin approval");
-            waitFor(a,"Enter a valid UTR number (8–80 letters or digits).",30000);
-            fill(a,"UTR / transaction number","SYNTHETIC1234");
-            click(a,"Resubmit for Admin approval");
-            waitFor(a,"Attach a screenshot of the payment first.",30000);
+            // Current checkout flow uses the hosted gateway. A previously rejected/manual
+            // proof is not resubmitted from this screen; admin review remains a separate path.
             FixtureActivity.admin=true;FixtureActivity.active=true;click(a,"Refresh access");
             click(a,"Review UPI payments");waitFor(a,"No pending payments",30000);
             runOnMainSync(()->{callActivityOnPause(a);callActivityOnResume(a);});
