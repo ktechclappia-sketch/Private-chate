@@ -170,6 +170,7 @@ final class OfflineStore extends SQLiteOpenHelper {
         String room=args.optString("room","");
         if(room.isEmpty()) throw new IOException("Conversation unavailable offline.");
         JSONObject payload=new JSONObject(args.toString());
+        payload.put("_local_email", email);
         long now=System.currentTimeMillis();
         java.text.SimpleDateFormat formatter = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
         formatter.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
@@ -188,15 +189,18 @@ final class OfflineStore extends SQLiteOpenHelper {
     }
     JSONArray pendingForRoom(String user,String room) throws Exception {
         JSONArray result=new JSONArray();
-        try(Cursor c=getReadableDatabase().query("outbox",new String[]{"payload"},
+        try(Cursor c=getReadableDatabase().query("outbox",new String[]{"payload","created_at"},
                 "user_id=? AND room_id=?",new String[]{user,room},null,null,"created_at")) {
             while(c.moveToNext()) {
                 JSONObject payload=new JSONObject(decrypt(c.getString(0)));
-                String client=payload.optString("client_id","");
-                String raw=get(user,"messages",room,"all");
-                JSONObject local=null;
-                if(raw!=null){JSONArray saved=new JSONArray(raw);for(int i=0;i<saved.length();i++){JSONObject m=saved.getJSONObject(i);if(client.equals(m.optString("client_id"))){local=m;break;}}}
-                if(local!=null)result.put(local);
+                long created=c.getLong(1);
+                java.text.SimpleDateFormat formatter = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+                formatter.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                JSONObject local=new JSONObject().put("id",-created).put("client_id",payload.optString("client_id"))
+                        .put("room",room).put("email",payload.optString("_local_email","Member"))
+                        .put("body",payload.optString("body","")).put("photo",!payload.optString("photo","").isEmpty())
+                        .put("sent_at",formatter.format(new java.util.Date(created))).put("offline_pending",true);
+                result.put(local);
             }
         }
         return result;
