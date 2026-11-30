@@ -394,8 +394,14 @@ public class MainActivity extends Activity {
                 });
             }catch(Exception e){runOnUiThread(()->{
                 if(generation==unlockGeneration && owner && foreground && !isDestroyed()){
-                    if(e instanceof CloudPurchase.InactiveDeviceException)error(e);
-                    else {lock();status.setText("Connection interrupted. Unlock to check access again.");}
+                    if(e instanceof CloudPurchase.InactiveDeviceException) error(e);
+                    else if (offlineStore.hasFreshActiveAccess(uid())) {
+                        if (status != null) status.setText("Offline mode · saved chats available; pending messages sync when connected.");
+                        scheduleAccessCheck();
+                    } else {
+                        if (status != null) status.setText("Connection interrupted. Saved offline access is unavailable.");
+                        scheduleAccessCheck();
+                    }
                 }
             });}
         });
@@ -800,7 +806,7 @@ public class MainActivity extends Activity {
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
             try{startActivityForResult(intent,17);}catch(Exception ex){error(ex);}
         });
-        dashboardButton(composer,"Send",true,()->call("send",z->thread(room,null),"room",id,"body",body.getText().toString()));
+        dashboardButton(composer,"Send",true,()->call("send",z->{body.setText("");thread(room,null);},"room",id,"body",body.getText().toString(),"client_id",java.util.UUID.randomUUID().toString()));
 
         newestMessage=0;
         if(before==null)activeRoom=room;
@@ -946,8 +952,10 @@ public class MainActivity extends Activity {
         label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
         label("Plan: ₹100 per month · secure UPI payment");
         if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
-            button("Pay ₹100 securely with UPI",()->task(
-                this::paymentCheckoutUrl,
+            label("Payments need an internet connection. After payment, the app returns here and checks activation automatically.");
+            button("Pay ₹100 securely with UPI",()->{
+                if (!online()) { status.setText("Connect to the internet to start payment."); return; }
+                task(this::paymentCheckoutUrl,
                 value->{
                     String checkout=(String)value;
                     try{
@@ -957,7 +965,7 @@ public class MainActivity extends Activity {
                         status.setText("Could not open the secure payment page. Please try again.");
                     }
                 }
-            ));
+            });
         }
         for(int i=0;i<requests.length();i++){
             JSONObject r=requests.getJSONObject(i);
