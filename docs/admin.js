@@ -243,10 +243,10 @@ function renderUsers() {
     if(u.is_admin) actions.append(element('span','Protected admin','table-label'));
     else {
       const freeLabel=u.free_testing?'Remove free access':'Grant free access';
-      const stateLabel=u.enabled?'Deactivate':'Activate';
+      const stateLabel=u.enabled?'Remove access':'Restore access';
       if(u.enabled) actions.append(action('Request payment',()=>openPaymentRequest(u.id,u.email)));
       actions.append(action(freeLabel,()=>ask('set_free_testing',{user_id:u.id,value:!u.free_testing},freeLabel+'?',u.email,freeLabel)),
-        action(stateLabel,()=>ask('set_user_enabled',{user_id:u.id,value:!u.enabled},stateLabel+' user?',u.email,stateLabel)));
+        action(stateLabel,()=>ask('set_user_enabled',{user_id:u.id,value:!u.enabled},stateLabel+' for this user?',u.email,stateLabel)));
     }
     return [u.email,pill(u.status),date(u.start),date(u.end),actions];
   });
