@@ -165,12 +165,7 @@ public class SmokeRunner extends Instrumentation {
                     && "https".equals(FixtureActivity.checkout.getData().getScheme())
                     && "rzp.io".equals(FixtureActivity.checkout.getData().getHost()),
                     "Secure checkout link opened");
-            waitFor(a,"Reason: Synthetic renewal request",30000);
-            click(a,"Resubmit for Admin approval");
-            waitFor(a,"Enter a valid UTR number (8–80 letters or digits).",30000);
-            fill(a,"UTR / transaction number","SYNTHETIC1234");
-            click(a,"Resubmit for Admin approval");
-            waitFor(a,"Attach a screenshot of the payment first.",30000);
+            waitFor(a,"Use secure payment above. New payments are activated automatically after gateway confirmation.",30000);
             FixtureActivity.admin=true;FixtureActivity.active=true;click(a,"Refresh access");
             click(a,"Review UPI payments");waitFor(a,"No pending payments",30000);
             runOnMainSync(()->{callActivityOnPause(a);callActivityOnResume(a);});
