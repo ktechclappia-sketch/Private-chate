@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private SessionVault vault;
     private JSONObject session;
     private int screen;
+    private String currentPageTitle = "";
     private boolean busy, foreground, owner, unlocked, settingSecrets;
     private Uri pendingPhoto;
     private String photoRoom;
@@ -67,6 +68,7 @@ public class MainActivity extends Activity {
         super.onResume();
         foreground = true;
         refreshSecretSetup();
+        if (owner) scheduleAccessCheck();
     }
 
     private void refreshSecretSetup() {
@@ -75,13 +77,21 @@ public class MainActivity extends Activity {
             lock();
         }
     }
-    @Override protected void onPause(){foreground=false; if(session!=null) lock(); else {screen++;busy=false;} super.onPause();}
+    @Override protected void onPause(){foreground=false; super.onPause();}
     @Override protected void onDestroy(){timer.removeCallbacksAndMessages(null);queue.shutdown();super.onDestroy();}
     @Override public void onUserInteraction(){super.onUserInteraction();armTimer();}
-    private void armTimer(){timer.removeCallbacks(lockTimer);if(unlocked)timer.postDelayed(lockTimer,120000);}
-    @Override public void onBackPressed(){if(unlocked){lock();}else super.onBackPressed();}
+    private void armTimer(){timer.removeCallbacks(lockTimer);}
+    @Override public void onBackPressed(){
+        if (unlocked) {
+            if (!"private chate".equals(currentPageTitle)) { home(); return; }
+            lock();
+            return;
+        }
+        super.onBackPressed();
+    }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void page(String title){
+        currentPageTitle = title;
         timer.removeCallbacks(messagePoll);activeRoom=null;messageList=null;
         screen++;busy=false;settingSecrets=false;
         ScrollView scroll=new ScrollView(this);pageScroll=scroll;
@@ -152,9 +162,9 @@ public class MainActivity extends Activity {
     private void task(Work work,Done done){
         if(busy)return;busy=true;status.setText("Working…");int version=screen;
         queue.execute(()->{try{Object out=work.run();runOnUiThread(()->{
-            if(screen!=version||!foreground||isDestroyed())return;busy=false;status.setText("");
+            if(screen!=version||isDestroyed())return;busy=false;status.setText("");
             try{done.accept(out);}catch(Exception e){error(e);}
-        });}catch(Exception e){runOnUiThread(()->{if(screen==version&&foreground){busy=false;error(e);}});}});
+        });}catch(Exception e){runOnUiThread(()->{if(screen==version&&!isDestroyed()){busy=false;error(e);}});}});
     }
     private void error(Exception e){
         if(e instanceof CloudPurchase.InactiveDeviceException)logout();
