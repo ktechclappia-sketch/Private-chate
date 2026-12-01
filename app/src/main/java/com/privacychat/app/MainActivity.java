@@ -36,6 +36,7 @@ import org.json.*;
 public class MainActivity extends Activity {
     private LinearLayout root;
     private TextView status;
+    private TextView roomPresence;
     private final ExecutorService queue = Executors.newSingleThreadExecutor();
     private final Handler timer = new Handler(android.os.Looper.getMainLooper());
     static final String DEVICE_REGISTERED = "privacy_chat_device_registered";
@@ -55,6 +56,7 @@ public class MainActivity extends Activity {
     private long newestMessage;
     private int unlockGeneration;
     private final Runnable messagePoll = this::pollMessages;
+    private final Runnable presencePoll = this::pollPresence;
     private final Runnable accessCheck = this::checkAccess;
     private final Runnable lockTimer = this::lock;
     interface Work { Object run() throws Exception; }
@@ -105,7 +107,7 @@ public class MainActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void page(String title){
         currentPageTitle = title;
-        timer.removeCallbacks(messagePoll);activeRoom=null;messageList=null;
+        timer.removeCallbacks(messagePoll);timer.removeCallbacks(presencePoll);activeRoom=null;messageList=null;roomPresence=null;
         screen++;busy=false;settingSecrets=false;
         ScrollView scroll=new ScrollView(this);pageScroll=scroll;
         scroll.setFillViewport(true);
@@ -708,6 +710,11 @@ public class MainActivity extends Activity {
         roomHint.setTextColor(0xffff9bc9);
         roomHint.setTextSize(12);
         identityText.addView(roomHint);
+        roomPresence=new TextView(this);
+        roomPresence.setText("Checking status…");
+        roomPresence.setTextColor(0xffd7a6c1);
+        roomPresence.setTextSize(12);
+        identityText.addView(roomPresence);
 
         LinearLayout navigation=dashboardRow();
         dashboardButton(navigation,"Members",false,()->members(room));
@@ -726,13 +733,50 @@ public class MainActivity extends Activity {
         dashboardButton(composer,"Send",true,()->call("send",z->thread(room,null),"room",id,"body",body.getText().toString()));
 
         newestMessage=0;
-        if(before==null)activeRoom=room;
+        activeRoom=room;
+        if("group".equals(room.optString("kind"))) roomPresence.setText("Group conversation");
         call("messages",v->{
             JSONArray messages=(JSONArray)v;
             if(messages.length()==40)button("Earlier messages",()->thread(room,messages.optJSONObject(0).optLong("id")));
             appendMessages(room,messages,false);
             if(activeRoom==room)timer.postDelayed(messagePoll,5000);
         },"room",id,"before",before);
+        if(!"group".equals(room.optString("kind"))){
+            timer.removeCallbacks(presencePoll);
+            pollPresence();
+        }
+    }
+    private void pollPresence(){
+        if(!owner||!foreground||activeRoom==null||roomPresence==null||"group".equals(activeRoom.optString("kind")))return;
+        final JSONObject room=activeRoom;
+        final TextView label=roomPresence;
+        final int version=screen;
+        final String id=room.optString("room");
+        queue.execute(()->{
+            try{
+                String response=CloudPurchase.request("/rest/v1/rpc/privacy_chat_presence",token(),args("p_room_id",id));
+                String state=new JSONObject(response).optString("state","");
+                final String text;
+                final int color;
+                if("online".equals(state)){text="Online";color=0xff70d6a5;}
+                else if("offline".equals(state)){text="Offline";color=0xffff8c9c;}
+                else if("pending".equals(state)){text="Invitation pending";color=0xffffd27a;}
+                else{text="Status unavailable";color=0xffd7a6c1;}
+                runOnUiThread(()->{
+                    if(version!=screen||activeRoom!=room||roomPresence!=label||!owner||!foreground||isDestroyed())return;
+                    label.setText(text);label.setTextColor(color);
+                    timer.postDelayed(presencePoll,15000);
+                });
+            }catch(Exception ignored){
+                // A failed presence check is local to the status label; it must not surface
+                // as a chat error or prevent sending a message while the peer is offline.
+                runOnUiThread(()->{
+                    if(version!=screen||activeRoom!=room||roomPresence!=label||!owner||!foreground||isDestroyed())return;
+                    label.setText("Status unavailable");label.setTextColor(0xffd7a6c1);
+                    timer.postDelayed(presencePoll,15000);
+                });
+            }
+        });
     }
     private void appendMessages(JSONObject room,JSONArray messages,boolean onlyNew)throws Exception{
         if(messageList==null)return;
