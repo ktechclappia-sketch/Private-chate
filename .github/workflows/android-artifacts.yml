@@ -73,6 +73,7 @@ jobs:
             app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
+# Keep the Android 10–16 API 29–36 regression matrix enabled for every app and test change.
   emulator-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 35
