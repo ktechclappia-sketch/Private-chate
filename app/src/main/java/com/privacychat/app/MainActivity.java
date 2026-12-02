@@ -31,6 +31,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import org.json.*;
 
 public class MainActivity extends Activity {
@@ -175,11 +176,17 @@ public class MainActivity extends Activity {
         root.addView(hero, layout);
     }
     private void task(Work work,Done done){
-        if(busy)return;busy=true;status.setText("Working…");int version=screen;
-        queue.execute(()->{try{Object out=work.run();runOnUiThread(()->{
-            if(screen!=version||isDestroyed())return;busy=false;status.setText("");
-            try{done.accept(out);}catch(Exception e){error(e);}
-        });}catch(Exception e){runOnUiThread(()->{if(screen==version&&!isDestroyed()){busy=false;error(e);}});}});
+        if(busy||isFinishing()||isDestroyed()||queue.isShutdown())return;
+        busy=true;status.setText("Working…");int version=screen;
+        try{
+            queue.execute(()->{try{Object out=work.run();runOnUiThread(()->{
+                if(screen!=version||isDestroyed())return;busy=false;status.setText("");
+                try{done.accept(out);}catch(Exception e){error(e);}
+            });}catch(Exception e){runOnUiThread(()->{if(screen==version&&!isDestroyed()){busy=false;error(e);}});}});
+        }catch(RejectedExecutionException e){
+            busy=false;
+            if(!isFinishing()&&!isDestroyed())status.setText("App is closing. Reopen it and try again.");
+        }
     }
     private void error(Exception e){
         if(e instanceof CloudPurchase.InactiveDeviceException)logout();
