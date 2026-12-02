@@ -74,6 +74,13 @@ public class SmokeRunner extends Instrumentation {
     private Activity launch(){
         return startActivitySync(new Intent(getTargetContext(),MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
+    private void finishAndWait(Activity activity){
+        runOnMainSync(activity::finish);
+        long deadline=SystemClock.elapsedRealtime()+10000;
+        while(!activity.isDestroyed() && SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(50);
+        waitForIdleSync();
+        check(activity.isDestroyed(),"Activity must be destroyed before the next launch");
+    }
     private TextView find(View view,String text){
         if(view instanceof TextView){TextView v=(TextView)view;if(text.contentEquals(v.getText())||(v.getHint()!=null&&text.contentEquals(v.getHint())))return v;}
         if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){
@@ -113,7 +120,7 @@ public class SmokeRunner extends Instrumentation {
             click(login,"Sign in");
             waitFor(login,"Device registration failed. Check your connection and sign in again.",30000);
             check(vault.load()==null && !visible(login,"Unlock"),"Registration failure blocks session");
-            runOnMainSync(login::finish);waitForIdleSync();
+            finishAndWait(login);
             vault.save(new JSONObject().put("user",new JSONObject().put("id",id)).put("refresh_token","fixture-token").put(MainActivity.DEVICE_REGISTERED,true));
             check(new SessionVault(app).load().getString("refresh_token").equals("fixture-token"),"Keystore restore");
             check(!app.getSharedPreferences("session_v1",0).getAll().toString().contains("fixture-token"),"Ciphertext persistence");
@@ -135,7 +142,7 @@ public class SmokeRunner extends Instrumentation {
                         + visible(setup,"Enter exactly four digits for each PIN") + ", working="
                         + visible(setup,"Working…"), error);
             }
-            runOnMainSync(setup::finish);waitForIdleSync();
+            finishAndWait(setup);
 
             Activity a=launch();
             check(visible(a,"Unlock"), "Relaunch opens secret prompt directly");
@@ -175,7 +182,7 @@ public class SmokeRunner extends Instrumentation {
             runOnMainSync(a::onBackPressed);waitFor(a,"Unlock",30000);
             unlock(a,"0123");waitFor(a,"Review UPI payments",30000);
             click(a,"Lock");waitFor(a,"Unlock",30000);click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
-            runOnMainSync(a::finish);waitForIdleSync();
+            finishAndWait(a);
             result.putString("result","PRIVACY_SMOKE_OK");finish(Activity.RESULT_OK,result);
         } catch(Throwable e){android.util.Log.e("PrivacyChatQA","Instrumentation failure",e);result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}
     }
