@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private final Runnable offlineSync = this::syncIfConnected;
     private int screen;
     private String currentPageTitle = "";
+    private boolean pinkUserDashboard;
     private boolean busy, foreground, owner, unlocked, settingSecrets;
     private Uri pendingPhoto;
     private String photoRoom;
@@ -128,6 +129,7 @@ public class MainActivity extends Activity {
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private void page(String title){
+        pinkUserDashboard = false;
         currentPageTitle = title;
         timer.removeCallbacks(messagePoll);timer.removeCallbacks(presencePoll);activeRoom=null;messageList=null;roomPresence=null;
         screen++;busy=false;settingSecrets=false;
@@ -477,15 +479,18 @@ public class MainActivity extends Activity {
         control.setTextSize(14);
         control.setMinHeight(dp(48));
         control.setPadding(dp(10), dp(8), dp(10), dp(8));
-        control.setTextColor(0xffffedf7);
+        control.setTextColor(pinkUserDashboard && !primary ? 0xff651238 : 0xffffedf7);
         control.setTypeface(Typeface.DEFAULT_BOLD);
         control.setElevation(0);
         control.setStateListAnimator(null);
-        GradientDrawable surface = panel(primary ? 0xffa42062 : 0xff35162c,
-                primary ? 0xffd2478d : 0xff69334f, 14);
+        GradientDrawable surface = pinkUserDashboard
+                ? panel(primary ? 0xff8b104c : 0xffffc5df, 0xffff83bb, 14)
+                : panel(primary ? 0xffa42062 : 0xff35162c,
+                        primary ? 0xffd2478d : 0xff69334f, 14);
         if (primary) {
             surface.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-            surface.setColors(new int[]{0xff931653, 0xffb4276d});
+            surface.setColors(pinkUserDashboard ? new int[]{0xff850e49, 0xffa5185f}
+                    : new int[]{0xff931653, 0xffb4276d});
         }
         control.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x55ff95cb), surface, null));
@@ -511,7 +516,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         list.addView(row);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(panel(0xff2d1325, 0xff65324c, 16));
+        row.setBackground(panel(0xffffcde4, 0xffff8fc0, 16));
         row.setPadding(dp(12), dp(4), dp(8), dp(4));
         LinearLayout.LayoutParams rowLayout = (LinearLayout.LayoutParams) row.getLayoutParams();
         rowLayout.bottomMargin = dp(8);
@@ -524,7 +529,7 @@ public class MainActivity extends Activity {
         avatar.setTextSize(17);
         avatar.setTypeface(Typeface.DEFAULT_BOLD);
         avatar.setTextColor(0xffffd9ec);
-        avatar.setBackground(panel(group ? 0xff524279 : 0xff803356, 0, 21));
+        avatar.setBackground(panel(group ? 0xffa82065 : 0xff84204e, 0, 21));
         avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
@@ -536,7 +541,7 @@ public class MainActivity extends Activity {
                 caption.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         open.setText(caption);
         open.setTextSize(16);
-        open.setTextColor(0xffffedf7);
+        open.setTextColor(0xff651238);
         open.setMinHeight(dp(54));
         open.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         open.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -557,12 +562,15 @@ public class MainActivity extends Activity {
 
         EditText search = field("Search chats", android.text.InputType.TYPE_CLASS_TEXT);
         search.setSingleLine(true);
+        search.setTextColor(0xff651238);
+        search.setHintTextColor(0xff803653);
+        search.setBackground(panel(0xffffdeec, 0xffff8fc0, 14));
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list);
         TextView empty = new TextView(this);
         empty.setText("No matching chats");
-        empty.setTextColor(0xffd7a6c1);
+        empty.setTextColor(0xffffe9f3);
         empty.setPadding(0, dp(8), 0, dp(12));
         root.addView(empty);
 
@@ -590,14 +598,17 @@ public class MainActivity extends Activity {
 
     private void home() {
         page("private chate");
+        pinkUserDashboard = true;
+        pageScroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xffac2269, 0xff961653, 0xff82134f}));
         timer.removeCallbacks(offlineSync);
         timer.postDelayed(offlineSync, 1000);
         LinearLayout hero = dashboardRow();
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable gradient = panel(0xff582043, 0xffa44c79, 22);
+        GradientDrawable gradient = panel(0xffffb5d6, 0xffffd3e8, 22);
         gradient.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-        gradient.setColors(new int[]{0xff67254d, 0xff35132e});
+        gradient.setColors(new int[]{0xffffd2e7, 0xffffa9d2});
         hero.setBackground(gradient);
         LinearLayout.LayoutParams heroLayout = (LinearLayout.LayoutParams) hero.getLayoutParams();
         heroLayout.bottomMargin = dp(12);
@@ -611,7 +622,7 @@ public class MainActivity extends Activity {
 
         TextView chatsTitle = new TextView(this);
         chatsTitle.setText("Your chats");
-        chatsTitle.setTextColor(0xffffedf7);
+        chatsTitle.setTextColor(0xff651238);
         chatsTitle.setTypeface(Typeface.DEFAULT_BOLD);
         chatsTitle.setTextSize(25);
         chatsTitle.setPadding(dp(14), 0, 0, 0);
