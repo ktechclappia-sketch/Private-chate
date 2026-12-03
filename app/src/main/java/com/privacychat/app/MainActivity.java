@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.util.Base64;
 import android.widget.*;
@@ -504,9 +505,11 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private void conversationCard(JSONObject room) throws JSONException {
-        String title = room.getString("title");
-        LinearLayout row = dashboardRow();
+    private void conversationCard(LinearLayout list, JSONObject room) {
+        String title = room.optString("title", "Chat");
+        boolean group = "group".equalsIgnoreCase(room.optString("kind"));
+        LinearLayout row = new LinearLayout(this);
+        list.addView(row);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(panel(0xff2d1325, 0xff65324c, 16));
         row.setPadding(dp(12), dp(4), dp(8), dp(4));
@@ -521,13 +524,17 @@ public class MainActivity extends Activity {
         avatar.setTextSize(17);
         avatar.setTypeface(Typeface.DEFAULT_BOLD);
         avatar.setTextColor(0xffffd9ec);
-        avatar.setBackground(panel(0xff693055, 0, 21));
+        avatar.setBackground(panel(group ? 0xff524279 : 0xff803356, 0, 21));
         avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         Button open = new Button(this);
         open.setAllCaps(false);
-        open.setText(title);
+        android.text.SpannableString caption = new android.text.SpannableString(
+                title + "\n" + (group ? "Group chat" : "Direct chat"));
+        caption.setSpan(new android.text.style.RelativeSizeSpan(0.78f), title.length() + 1,
+                caption.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        open.setText(caption);
         open.setTextSize(16);
         open.setTextColor(0xffffedf7);
         open.setMinHeight(dp(54));
@@ -542,11 +549,73 @@ public class MainActivity extends Activity {
         open.setOnClickListener(view -> openChat.run());
     }
 
+    private void showConversationSearch(JSONArray conversations) {
+        if (conversations.length() == 0) {
+            label("No conversations");
+            return;
+        }
+
+        EditText search = field("Search chats", android.text.InputType.TYPE_CLASS_TEXT);
+        search.setSingleLine(true);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        root.addView(list);
+        TextView empty = new TextView(this);
+        empty.setText("No matching chats");
+        empty.setTextColor(0xffd7a6c1);
+        empty.setPadding(0, dp(8), 0, dp(12));
+        root.addView(empty);
+
+        Runnable filter = () -> {
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            list.removeAllViews();
+            for (int index = 0; index < conversations.length(); index++) {
+                JSONObject room = conversations.optJSONObject(index);
+                if (room != null && room.optString("title", "Chat")
+                        .toLowerCase(Locale.ROOT).contains(query)) {
+                    conversationCard(list, room);
+                }
+            }
+            empty.setVisibility(list.getChildCount() == 0 ? View.VISIBLE : View.GONE);
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                filter.run();
+            }
+            @Override public void afterTextChanged(android.text.Editable text) {}
+        });
+        filter.run();
+    }
+
     private void home() {
         page("private chate");
         timer.removeCallbacks(offlineSync);
         timer.postDelayed(offlineSync, 1000);
-        portrait("Your chats", 148);
+        LinearLayout hero = dashboardRow();
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable gradient = panel(0xff582043, 0xffa44c79, 22);
+        gradient.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+        gradient.setColors(new int[]{0xff67254d, 0xff35132e});
+        hero.setBackground(gradient);
+        LinearLayout.LayoutParams heroLayout = (LinearLayout.LayoutParams) hero.getLayoutParams();
+        heroLayout.bottomMargin = dp(12);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.privacy_chat_icon);
+        logo.setBackground(panel(0xff39152e, 0, 14));
+        logo.setClipToOutline(true);
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        hero.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
+
+        TextView chatsTitle = new TextView(this);
+        chatsTitle.setText("Your chats");
+        chatsTitle.setTextColor(0xffffedf7);
+        chatsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        chatsTitle.setTextSize(25);
+        chatsTitle.setPadding(dp(14), 0, 0, 0);
+        hero.addView(chatsTitle, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "My account", false, this::account);
         dashboardButton(navigation, "Refresh", false, this::home);
@@ -590,25 +659,23 @@ public class MainActivity extends Activity {
             label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
             if (!online()) label("Offline mode · saved conversations and photos are available. New messages will sync when connected.");
             label("Chats and photos are cleared daily after 12:00 AM IST. Save a backup before midnight.");
-            dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
             dashboardSection("Conversations");
             LinearLayout chatActions = dashboardRow();
             dashboardButton(chatActions, "New chat", true, () -> entry(false));
             dashboardButton(chatActions, "Create group", false, () -> entry(true));
             call("rooms", result -> {
                 JSONArray rooms = (JSONArray) result;
-                boolean hasConversations = false;
+                JSONArray conversations = new JSONArray();
                 JSONArray invitations = new JSONArray();
                 for (int i = 0; i < rooms.length(); i++) {
                     JSONObject room = rooms.getJSONObject(i);
                     if (room.getBoolean("accepted")) {
-                        hasConversations = true;
-                        conversationCard(room);
+                        conversations.put(room);
                     } else {
                         invitations.put(room);
                     }
                 }
-                if (!hasConversations) label("No conversations");
+                showConversationSearch(conversations);
                 if (invitations.length() > 0) {
                     dashboardSection("Invitations");
                     for (int i = 0; i < invitations.length(); i++) {
@@ -620,6 +687,7 @@ public class MainActivity extends Activity {
                         dashboardButton(actions, "Decline", false, () -> call("decline", ignored -> home(), "room", id));
                     }
                 }
+                dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
                 dashboardSection(admin ? "Payments" : "Subscription");
                 if (admin) {
                     dashboardButton(root, "Review UPI payments", false, this::reviews);
