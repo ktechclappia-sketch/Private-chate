@@ -54,7 +54,8 @@ public class MainActivity extends Activity {
     private boolean pinkUserDashboard;
     private boolean busy, foreground, owner, unlocked, settingSecrets;
     private Uri pendingPhoto;
-    private String photoRoom;
+    private JSONObject photoRoom;
+    private final java.util.Map<String, java.util.List<String>> localReplies = new java.util.HashMap<>();
     private Uri pendingPaymentProof;
     private String paymentProofRequestId;
     private String accessState;
@@ -126,7 +127,10 @@ public class MainActivity extends Activity {
     private void armTimer(){timer.removeCallbacks(lockTimer);}
     @Override public void onBackPressed(){
         if (unlocked) {
-            if (!"private chate".equals(currentPageTitle)) { home(); return; }
+            if (!"private chate".equals(currentPageTitle)) {
+                if (owner) home(); else localChatHome();
+                return;
+            }
             lock();
             return;
         }
@@ -280,6 +284,7 @@ public class MainActivity extends Activity {
         return session.getString("access_token");
     }
     private void logout(){
+        localReplies.clear();
         String accessToken;
         synchronized(this){accessToken=session==null?"":session.optString("access_token");vault.clear();session=null;}
         if(!accessToken.isEmpty())executeBackground(()->{try{
@@ -304,7 +309,7 @@ public class MainActivity extends Activity {
         page("Set your two PINs");
         settingSecrets = true;
         EditText full = pinField("Full chat PIN · 4 digits");
-        EditText restricted = pinField("Empty view PIN · 4 digits");
+        EditText restricted = pinField("Second PIN · 4 digits");
         button("Save PINs", () -> {
             char[] a = full.getText().toString().toCharArray();
             char[] b = restricted.getText().toString().toCharArray();
@@ -320,6 +325,7 @@ public class MainActivity extends Activity {
     }
 
     private void lock(){
+        localReplies.clear();
         owner=false;unlocked=false;cancelAccessChecks();timer.removeCallbacks(lockTimer);if(session==null){login();return;}
         SecretStore secrets=new SecretStore(this,uid());
         if(!secrets.configured()){
@@ -334,11 +340,68 @@ public class MainActivity extends Activity {
                 char[] x=p.getText().toString().toCharArray();p.setText("");
                 task(()->secrets.unlock(x),v->{int mode=(Integer)v;if(mode==0){status.setText("Incorrect password");return;}
                     if (mode == 1 && !secrets.usesPins()) {setupPins(secrets, true);}
-                    else if(mode==1){owner=true;unlocked=true;armTimer();home();}else{owner=false;unlocked=true;armTimer();clearAttachments();page("private chate");label("No conversations");button("Lock",this::lock);button("Sign out",this::logout);}});
+                    else if(mode==1){owner=true;unlocked=true;armTimer();home();}else{owner=false;unlocked=true;armTimer();clearAttachments();localChatHome();}});
             });
         }
         button("Sign out",this::logout);
     }
+    private void localChatHome() {
+        page("private chate");
+        pinkUserDashboard = true;
+        pageScroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xffac2269, 0xff961653, 0xff82134f}));
+        LinearLayout navigation = dashboardRow();
+        dashboardButton(navigation, "Lock", false, this::lock);
+        dashboardButton(navigation, "Sign out", false, this::logout);
+        dashboardSection("Conversations");
+        localChatCard("Weekend plans", "Shall we meet on Sunday?");
+        localChatCard("Shopping list", "I'll check what we need.");
+        localChatCard("Notes to self", "Pick up the parcel tomorrow.");
+    }
+
+    private void localChatCard(String title, String firstMessage) {
+        java.util.List<String> replies = localReplies.get(title);
+        String preview = replies == null || replies.isEmpty()
+                ? firstMessage : replies.get(replies.size() - 1);
+        dashboardButton(root, title + "\n" + preview, false,
+                () -> localChatThread(title, firstMessage));
+    }
+
+    private void localChatThread(String title, String firstMessage) {
+        java.util.List<String> replies = localReplies.computeIfAbsent(title,
+                name -> new java.util.ArrayList<>());
+        conversationPage(title);
+        conversationMessagesViewport();
+        addLocalMessage(firstMessage, false);
+        for (String reply : replies) addLocalMessage(reply, true);
+        EditText draft = field("Message", android.text.InputType.TYPE_CLASS_TEXT);
+        LinearLayout actions = dashboardRow();
+        dashboardButton(actions, "Chats", false, this::localChatHome);
+        dashboardButton(actions, "Send", true, () -> {
+            String message = draft.getText().toString().trim();
+            if (message.isEmpty()) return;
+            replies.add(message);
+            addLocalMessage(message, true);
+            draft.setText("");
+            ScrollView viewport = pageScroll;
+            viewport.post(() -> viewport.fullScroll(View.FOCUS_DOWN));
+        });
+    }
+
+    private void addLocalMessage(String message, boolean sent) {
+        TextView bubble = new TextView(this);
+        bubble.setText(message);
+        bubble.setTextSize(16);
+        bubble.setTextColor(0xffffedf7);
+        bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
+        bubble.setMaxWidth(getResources().getDisplayMetrics().widthPixels - dp(92));
+        bubble.setBackground(panel(sent ? 0xff8f1b58 : 0xff35162c, 0xffa44775, 16));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-2, -2);
+        layout.gravity = sent ? Gravity.END : Gravity.START;
+        layout.bottomMargin = dp(8);
+        messageList.addView(bubble, layout);
+    }
+
     private boolean online() {
         try {
             android.net.ConnectivityManager manager = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
@@ -608,6 +671,7 @@ public class MainActivity extends Activity {
     }
 
     private void home() {
+        if (!owner) return;
         page("private chate");
         pinkUserDashboard = true;
         pageScroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -958,9 +1022,10 @@ public class MainActivity extends Activity {
         LinearLayout composer=dashboardRow();
         dashboardButton(composer,"Chats",false,this::home);
         dashboardButton(composer,"Photo",false,()->{
-            photoRoom=id;
+            photoRoom=room;
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-            try{startActivityForResult(intent,17);}catch(Exception ex){error(ex);}
+            try { startActivityForResult(intent, 17); }
+            catch (Exception ex) { photoRoom = null; error(ex); }
         });
         dashboardButton(composer, "Send", true, () -> {
             String draft = body.getText().toString();
@@ -1132,9 +1197,18 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
+        if (req == 17) {
+            if (owner && photoRoom != null && result == RESULT_OK && data != null && data.getData() != null) {
+                pendingPhoto = data.getData();
+                confirmPhoto();
+            } else {
+                pendingPhoto = null;
+                photoRoom = null;
+            }
+            return;
+        }
         if(result!=RESULT_OK||data==null)return;
-        if(req==17)pendingPhoto=data.getData();
-        else if(req==18){pendingPaymentProof=data.getData();status.setText("Unlock and reopen the payment request to submit the attached screenshot.");}
+        if(req==18){pendingPaymentProof=data.getData();status.setText("Unlock and reopen the payment request to submit the attached screenshot.");}
         else if(req==19){
             Uri destination=data.getData();
             task(()->exportBackup(destination), value->{
@@ -1154,9 +1228,26 @@ public class MainActivity extends Activity {
             throw new Exception("Choose a smaller picture");}finally{bitmap.recycle();}
     }
     private void confirmPhoto(){
-        page("Share selected photo");Uri uri=pendingPhoto;String room=photoRoom;
-        button("Send photo to selected conversation",()->task(()->rpc("send",args("room",room,"photo",photo(uri),"client_id",java.util.UUID.randomUUID().toString())),v->{pendingPhoto=null;photoRoom=null;home();}));
-        button("Discard",()->{pendingPhoto=null;photoRoom=null;home();});
+        if (!owner || pendingPhoto == null || photoRoom == null) return;
+        Uri uri = pendingPhoto;
+        JSONObject room = photoRoom;
+        String clientId = java.util.UUID.randomUUID().toString();
+        page("Share selected photo");
+        label(room.optString("title", "Conversation"));
+        dashboardButton(root, "Send photo", true, () -> task(() ->
+                rpc("send", args("room", room.optString("room"), "photo", photo(uri),
+                        "client_id", clientId)), result -> {
+            pendingPhoto = null;
+            photoRoom = null;
+            thread(room, null);
+            boolean queued = result instanceof JSONObject && ((JSONObject) result).optBoolean("queued");
+            Toast.makeText(this, queued ? "Photo queued for sending" : "Photo sent", Toast.LENGTH_SHORT).show();
+        }));
+        button("Discard", () -> {
+            pendingPhoto = null;
+            photoRoom = null;
+            thread(room, null);
+        });
     }
     private static String displayValue(JSONObject o,String key){return o.isNull(key)?"—":o.optString(key);}
     protected JSONArray paymentRequests() throws Exception {
