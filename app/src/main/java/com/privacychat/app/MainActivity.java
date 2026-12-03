@@ -374,7 +374,10 @@ public class MainActivity extends Activity {
         }
         return value;
     }
-    private void executeBackground(Runnable work) {\n        if (isDestroyed() || queue.isShutdown()) return;\n        try { queue.execute(work); } catch (RejectedExecutionException ignored) { }\n    }\n    private void syncIfConnected() {
+    private void executeBackground(Runnable work) {
+        if (isDestroyed() || queue.isShutdown()) return;
+        try { queue.execute(work); } catch (RejectedExecutionException ignored) { }
+    }\n    private void syncIfConnected() {
         if (!owner || !foreground || isDestroyed() || !online()) return;
         executeBackground(() -> { try { syncOutbox(); } catch (Exception ignored) { } });
         timer.postDelayed(offlineSync, 15000);
