@@ -199,10 +199,14 @@ public class MainActivity extends Activity {
         if(busy||isFinishing()||isDestroyed()||queue.isShutdown())return;
         busy=true;status.setText("Working…");int version=screen;
         try{
-            executeBackground(()->{try{Object out=work.run();runOnUiThread(()->{
+            boolean submitted = executeBackground(()->{try{Object out=work.run();runOnUiThread(()->{
                 if(screen!=version||isDestroyed())return;busy=false;status.setText("");
                 try{done.accept(out);}catch(Exception e){error(e);}
             });}catch(Exception e){runOnUiThread(()->{if(screen==version&&!isDestroyed()){busy=false;error(e);}});}});
+            if (!submitted) {
+                busy=false;
+                if(!isFinishing()&&!isDestroyed())status.setText("App is closing. Reopen it and try again.");
+            }
         }catch(RejectedExecutionException e){
             busy=false;
             if(!isFinishing()&&!isDestroyed())status.setText("App is closing. Reopen it and try again.");
@@ -374,9 +378,14 @@ public class MainActivity extends Activity {
         }
         return value;
     }
-    private void executeBackground(Runnable work) {
-        if (isDestroyed() || queue.isShutdown()) return;
-        try { queue.execute(work); } catch (RejectedExecutionException ignored) { }
+    private boolean executeBackground(Runnable work) {
+        if (isDestroyed() || queue.isShutdown()) return false;
+        try {
+            queue.execute(work);
+            return true;
+        } catch (RejectedExecutionException ignored) {
+            return false;
+        }
     }
     private void syncIfConnected() {
         if (!owner || !foreground || isDestroyed() || !online()) return;
