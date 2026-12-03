@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
         amount: 10000,
         currency: "INR",
         accept_partial: false,
-        upi_link: true,
+        upi_link: false, // Standard checkout; UPI including Google Pay remains available.
         reference_id: orderId,
         description: "Privacy Chat monthly subscription",
         expire_by: Math.floor(Date.now() / 1000) + 2700,
