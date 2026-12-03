@@ -106,7 +106,12 @@ public class MainActivity extends Activity {
         super.onResume();
         foreground = true;
         refreshSecretSetup();
-        if (owner) scheduleAccessCheck();
+        if (owner) {
+            scheduleAccessCheck();
+            scheduleMessagePoll(1000);
+            timer.removeCallbacks(offlineSync);
+            timer.postDelayed(offlineSync, 1000);
+        }
     }
 
     private void refreshSecretSetup() {
@@ -391,9 +396,15 @@ public class MainActivity extends Activity {
         }
     }
     private void syncIfConnected() {
-        if (!owner || !foreground || isDestroyed() || !online()) return;
-        executeBackground(() -> { try { syncOutbox(); } catch (Exception ignored) { } });
-        timer.postDelayed(offlineSync, 15000);
+        if (!owner || !foreground || isDestroyed()) return;
+        if (!online() || busy) {
+            timer.postDelayed(offlineSync, 15000);
+            return;
+        }
+        executeBackground(() -> {
+            try { syncOutbox(); } catch (Exception ignored) { }
+            timer.postDelayed(offlineSync, 15000);
+        });
     }
     private void pollPaymentConfirmation() {
         if (!paymentConfirmationPending || !owner || !foreground) return;
@@ -849,6 +860,8 @@ public class MainActivity extends Activity {
     private void conversationPage(String title) {
         currentPageTitle = title;
         timer.removeCallbacks(messagePoll);
+        timer.removeCallbacks(presencePoll);
+        pinkUserDashboard = false;
         activeRoom = null;
         messageList = null;
         screen++;
@@ -949,7 +962,19 @@ public class MainActivity extends Activity {
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
             try{startActivityForResult(intent,17);}catch(Exception ex){error(ex);}
         });
-        dashboardButton(composer,"Send",true,()->call("send",z->{body.setText("");boolean queued=z instanceof JSONObject&&((JSONObject)z).optBoolean("queued");thread(room,null);if(queued)status.setText("Saved securely on this device · will send automatically when internet returns.");},"room",id,"body",body.getText().toString(),"client_id",java.util.UUID.randomUUID().toString()));
+        dashboardButton(composer, "Send", true, () -> {
+            String draft = body.getText().toString();
+            call("send", result -> {
+                if (draft.contentEquals(body.getText())) body.setText("");
+                boolean queued = result instanceof JSONObject && ((JSONObject) result).optBoolean("queued");
+                if (queued || before != null) {
+                    thread(room, null);
+                    if (queued) status.setText("Saved securely on this device · will send automatically when internet returns.");
+                } else {
+                    scheduleMessagePoll(0);
+                }
+            }, "room", id, "body", draft, "client_id", java.util.UUID.randomUUID().toString());
+        });
 
         newestMessage=0;
         activeRoom=room;
@@ -958,7 +983,7 @@ public class MainActivity extends Activity {
             JSONArray messages=(JSONArray)v;
             if(messages.length()==40)button("Earlier messages",()->thread(room,messages.optJSONObject(0).optLong("id")));
             appendMessages(room,messages,false);
-            if(activeRoom==room)timer.postDelayed(messagePoll,5000);
+            if (activeRoom == room) scheduleMessagePoll(5000);
         },"room",id,"before",before);
         if(!"group".equals(room.optString("kind"))){
             timer.removeCallbacks(presencePoll);
@@ -999,6 +1024,7 @@ public class MainActivity extends Activity {
     }
     private void appendMessages(JSONObject room,JSONArray messages,boolean onlyNew)throws Exception{
         if(messageList==null)return;
+        int previousCount = messageList.getChildCount();
         String myEmail=session==null?"":session.optJSONObject("user").optString("email","");
         for(int i=0;i<messages.length();i++){
             JSONObject m=messages.getJSONObject(i);
@@ -1041,14 +1067,20 @@ public class MainActivity extends Activity {
                 viewPhoto.setAllCaps(false);
                 viewPhoto.setTextColor(0xffffedf7);
                 bubble.addView(viewPhoto);
-                viewPhoto.setOnClickListener(v->call("photo",data->{
-                    byte[] bytes=Base64.decode((String)data,0);
-                    ImageView image=new ImageView(this);
+                viewPhoto.setOnClickListener(v -> task(() -> {
+                    String data = (String) rpc("photo", args("id", messageId, "room", room.optString("room")));
+                    byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (bitmap == null) throw new java.io.IOException("Could not open the shared photo.");
+                    return bitmap;
+                }, decoded -> {
+                    ImageView image = new ImageView(this);
                     image.setAdjustViewBounds(true);
                     image.setMaxHeight(dp(260));
-                    image.setImageBitmap(BitmapFactory.decodeByteArray(bytes,0,bytes.length));
+                    image.setImageBitmap((Bitmap) decoded);
                     bubble.addView(image);
-                },"id",m.optLong("id"),"room",room.optString("room")));
+                    bubble.removeView(viewPhoto);
+                }));
             }
 
             String sent=m.optString("sent_at","");
@@ -1063,22 +1095,33 @@ public class MainActivity extends Activity {
             messageList.addView(line,lineLayout);
             if(messageId>newestMessage)newestMessage=messageId;
         }
-        if(pageScroll!=null)pageScroll.post(()->pageScroll.fullScroll(android.view.View.FOCUS_DOWN));
+        ScrollView viewport = pageScroll;
+        if (viewport != null && messageList.getChildCount() > previousCount) {
+            viewport.post(() -> viewport.fullScroll(View.FOCUS_DOWN));
+        }
     }
+    private void scheduleMessagePoll(long delay) {
+        timer.removeCallbacks(messagePoll);
+        if (owner && foreground && activeRoom != null) timer.postDelayed(messagePoll, delay);
+    }
+
     private void pollMessages(){
         if(!owner||!foreground||activeRoom==null||messageList==null)return;
+        if (busy || !online()) {
+            scheduleMessagePoll(5000);
+            return;
+        }
         final JSONObject room=activeRoom;final int version=screen;final String id=room.optString("room");
         executeBackground(()->{
             try{
-                syncOutbox();
                 JSONArray messages=(JSONArray)rpc("messages",args("room",id));
                 runOnUiThread(()->{
                     if(version!=screen||activeRoom!=room||!owner||!foreground||isDestroyed())return;
                     try{appendMessages(room,messages,true);}catch(Exception e){error(e);}
-                    timer.postDelayed(messagePoll,5000);
+                    scheduleMessagePoll(5000);
                 });
             }catch(Exception e){
-                runOnUiThread(()->{if(version==screen&&activeRoom==room&&owner&&foreground&&!isDestroyed())timer.postDelayed(messagePoll,5000);});
+                runOnUiThread(()->{if(version==screen&&activeRoom==room&&owner&&foreground&&!isDestroyed())scheduleMessagePoll(5000);});
             }
         });
     }
