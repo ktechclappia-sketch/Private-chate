@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
         if(busy||isFinishing()||isDestroyed()||queue.isShutdown())return;
         busy=true;status.setText("Working…");int version=screen;
         try{
-            queue.execute(()->{try{Object out=work.run();runOnUiThread(()->{
+            executeBackground(()->{try{Object out=work.run();runOnUiThread(()->{
                 if(screen!=version||isDestroyed())return;busy=false;status.setText("");
                 try{done.accept(out);}catch(Exception e){error(e);}
             });}catch(Exception e){runOnUiThread(()->{if(screen==version&&!isDestroyed()){busy=false;error(e);}});}});
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
     private void logout(){
         String accessToken;
         synchronized(this){accessToken=session==null?"":session.optString("access_token");vault.clear();session=null;}
-        if(!accessToken.isEmpty())queue.execute(()->{try{
+        if(!accessToken.isEmpty())executeBackground(()->{try{
             CloudPurchase.request("/auth/v1/logout?scope=local",accessToken,new JSONObject());
         }catch(Exception ignored){ /* The device session was already cleared. */ }});
         clearAttachments();cancelAccessChecks();timer.removeCallbacks(lockTimer);login();
@@ -430,7 +430,7 @@ public class MainActivity extends Activity {
     private void checkAccess(){
         if(!owner||!foreground)return;
         final int generation=unlockGeneration;
-        queue.execute(()->{
+        executeBackground(()->{
             try{
                 JSONObject a=(JSONObject)rpc("access",new JSONObject());
                 runOnUiThread(()->{
@@ -883,7 +883,7 @@ public class MainActivity extends Activity {
         final TextView label=roomPresence;
         final int version=screen;
         final String id=room.optString("room");
-        queue.execute(()->{
+        executeBackground(()->{
             try{
                 String response=CloudPurchase.request("/rest/v1/rpc/privacy_chat_presence",token(),args("p_room_id",id));
                 String state=new JSONObject(response).optString("state","");
@@ -980,7 +980,7 @@ public class MainActivity extends Activity {
     private void pollMessages(){
         if(!owner||!foreground||activeRoom==null||messageList==null)return;
         final JSONObject room=activeRoom;final int version=screen;final String id=room.optString("room");
-        queue.execute(()->{
+        executeBackground(()->{
             try{
                 syncOutbox();
                 JSONArray messages=(JSONArray)rpc("messages",args("room",id));
