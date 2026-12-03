@@ -42,7 +42,12 @@ public class MainActivity extends Activity {
     private final Handler timer = new Handler(android.os.Looper.getMainLooper());
     static final String DEVICE_REGISTERED = "privacy_chat_device_registered";
     private SessionVault vault;
+    private OfflineStore offlineStore;
     private JSONObject session;
+    private boolean paymentReturnPending, paymentConfirmationPending;
+    private int paymentCheckCount;
+    private final Runnable paymentConfirmationPoll = this::pollPaymentConfirmation;
+    private final Runnable offlineSync = this::syncIfConnected;
     private int screen;
     private String currentPageTitle = "";
     private boolean busy, foreground, owner, unlocked, settingSecrets;
@@ -68,6 +73,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xff180915);
         getWindow().setNavigationBarColor(0xff180915);
         vault = new SessionVault(this);
+        offlineStore = new OfflineStore(this);
+        paymentReturnPending = isPaymentReturn(getIntent());
         try { session = vault.load(); } catch(Exception e) { login(); status.setText("Saved session unavailable. Sign in again."); return; }
         if (session != null && !session.optBoolean(DEVICE_REGISTERED)) {
             vault.clear();
@@ -79,6 +86,19 @@ public class MainActivity extends Activity {
         } else {
             lock();
         }
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (isPaymentReturn(intent)) {
+            paymentReturnPending = true;
+            if (owner) home();
+        }
+    }
+    private static boolean isPaymentReturn(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        return data != null && "privacychat".equals(data.getScheme())
+                && "payment-complete".equals(data.getHost());
     }
     @Override protected void onResume() {
         super.onResume();
@@ -307,9 +327,90 @@ public class MainActivity extends Activity {
         }
         button("Sign out",this::logout);
     }
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager manager = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (manager == null || android.os.Build.VERSION.SDK_INT < 23) return false;
+            android.net.Network network = manager.getActiveNetwork();
+            android.net.NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+            return caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Exception ignored) { return false; }
+    }
     protected Object rpc(String op,JSONObject input)throws Exception{
-        String result=CloudPurchase.request("/rest/v1/rpc/privacy_chat_action",token(),args("op",op,"args",input));
-        return new JSONTokener(result).nextValue();
+        String user = uid();
+        if (!online()) {
+            offlineStore.applyDailyRetention(user);
+            if ("access".equals(op)) return offlineStore.cachedAccess(user);
+            if ("rooms".equals(op)) return offlineStore.cachedRooms(user);
+            if ("messages".equals(op)) {
+                Long before = input.isNull("before") ? null : input.optLong("before");
+                return offlineStore.cachedMessages(user, input.optString("room"), before);
+            }
+            if ("photo".equals(op)) return offlineStore.cachedPhoto(user,
+                    input.optString("room"), input.optString("id"));
+            if ("send".equals(op)) {
+                if (!offlineStore.hasFreshActiveAccess(user))
+                    throw new java.io.IOException("Connect to the internet to verify your active subscription before sending.");
+                String email = session.optJSONObject("user").optString("email", "");
+                offlineStore.enqueue(user, email, input);
+                return new JSONObject().put("queued", true);
+            }
+            throw new java.io.IOException("This action needs an internet connection.");
+        }
+        String result = CloudPurchase.request("/rest/v1/rpc/privacy_chat_action",token(),args("op",op,"args",input));
+        Object value = new JSONTokener(result).nextValue();
+        if ("access".equals(op) && value instanceof JSONObject) {
+            offlineStore.saveAccess(user, (JSONObject) value);
+            offlineStore.applyDailyRetention(user);
+        } else if ("rooms".equals(op) && value instanceof JSONArray) {
+            offlineStore.saveRooms(user, (JSONArray) value);
+        } else if ("messages".equals(op) && value instanceof JSONArray) {
+            offlineStore.saveMessages(user, input.optString("room"), (JSONArray) value);
+        } else if ("photo".equals(op) && value instanceof String) {
+            offlineStore.savePhoto(user, input.optString("room"), input.optString("id"), (String) value);
+        } else if ("send".equals(op)) {
+            offlineStore.removePending(input.optString("client_id"));
+        }
+        return value;
+    }
+    private void executeBackground(Runnable work) {\n        if (isDestroyed() || queue.isShutdown()) return;\n        try { queue.execute(work); } catch (RejectedExecutionException ignored) { }\n    }\n    private void syncIfConnected() {
+        if (!owner || !foreground || isDestroyed() || !online()) return;
+        executeBackground(() -> { try { syncOutbox(); } catch (Exception ignored) { } });
+        timer.postDelayed(offlineSync, 15000);
+    }
+    private void pollPaymentConfirmation() {
+        if (!paymentConfirmationPending || !owner || !foreground) return;
+        if (!online()) { timer.postDelayed(paymentConfirmationPoll, 5000); return; }
+        if (paymentCheckCount++ >= 24) {
+            paymentConfirmationPending = false;
+            if (status != null) status.setText("Payment verification is taking longer. Use Refresh access; do not pay again until the payment status is checked.");
+            return;
+        }
+        executeBackground(() -> {
+            try {
+                JSONObject access = (JSONObject) rpc("access", new JSONObject());
+                runOnUiThread(() -> {
+                    if (isDestroyed() || !owner) return;
+                    if (access.optBoolean("active")) home();
+                    else timer.postDelayed(paymentConfirmationPoll, 5000);
+                });
+            } catch (Exception ignored) {
+                timer.postDelayed(paymentConfirmationPoll, 5000);
+            }
+        });
+    }
+    private void syncOutbox() throws Exception {
+        if (!online() || session == null) return;
+        JSONArray pending = offlineStore.pending(uid());
+        for (int i = 0; i < pending.length(); i++) {
+            JSONObject message = pending.getJSONObject(i);
+            try {
+                JSONObject request = new JSONObject(message.toString());
+                request.remove("_local_email");
+                rpc("send", request);
+            } catch (Exception interrupted) { break; }
+        }
     }
     private void call(String op,Done done,Object... pairs){task(()->rpc(op,args(pairs)),done);}
     private void cancelAccessChecks(){
@@ -334,8 +435,14 @@ public class MainActivity extends Activity {
                 });
             }catch(Exception e){runOnUiThread(()->{
                 if(generation==unlockGeneration && owner && foreground && !isDestroyed()){
-                    if(e instanceof CloudPurchase.InactiveDeviceException)error(e);
-                    else {lock();status.setText("Connection interrupted. Unlock to check access again.");}
+                    if(e instanceof CloudPurchase.InactiveDeviceException) error(e);
+                    else if (offlineStore.hasFreshActiveAccess(uid())) {
+                        if (status != null) status.setText("Offline mode · saved chats available; pending messages sync when connected.");
+                        scheduleAccessCheck();
+                    } else {
+                        if (status != null) status.setText("Connection interrupted. Saved offline access is unavailable.");
+                        scheduleAccessCheck();
+                    }
                 }
             });}
         });
@@ -424,6 +531,8 @@ public class MainActivity extends Activity {
 
     private void home() {
         page("private chate");
+        timer.removeCallbacks(offlineSync);
+        timer.postDelayed(offlineSync, 1000);
         portrait("Your chats", 148);
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "My account", false, this::account);
@@ -433,6 +542,16 @@ public class MainActivity extends Activity {
             JSONObject access = (JSONObject) value;
             accessState = accessState(access);
             scheduleAccessCheck();
+            if (paymentReturnPending) {
+                paymentReturnPending = false;
+                paymentConfirmationPending = !access.optBoolean("active");
+                paymentCheckCount = 0;
+            }
+            if (access.optBoolean("active") && paymentConfirmationPending) {
+                paymentConfirmationPending = false;
+                timer.removeCallbacks(paymentConfirmationPoll);
+                Toast.makeText(this, "Payment confirmed · subscription active", Toast.LENGTH_LONG).show();
+            }
             if (!access.optBoolean("enabled", true)) {
                 clearAttachments();
                 page("Account deactivated");
@@ -456,6 +575,7 @@ public class MainActivity extends Activity {
             boolean admin = access.optBoolean("admin");
             String endDate=displayValue(access,"end");
             label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
+            if (!online()) label("Offline mode · saved conversations and photos are available. New messages will sync when connected.");
             label("Chats and photos are cleared daily after 12:00 AM IST. Save a backup before midnight.");
             dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
             dashboardSection("Conversations");
@@ -737,7 +857,7 @@ public class MainActivity extends Activity {
             Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
             try{startActivityForResult(intent,17);}catch(Exception ex){error(ex);}
         });
-        dashboardButton(composer,"Send",true,()->call("send",z->thread(room,null),"room",id,"body",body.getText().toString()));
+        dashboardButton(composer,"Send",true,()->call("send",z->{body.setText("");boolean queued=z instanceof JSONObject&&((JSONObject)z).optBoolean("queued");thread(room,null);if(queued)status.setText("Saved securely on this device · will send automatically when internet returns.");},"room",id,"body",body.getText().toString(),"client_id",java.util.UUID.randomUUID().toString()));
 
         newestMessage=0;
         activeRoom=room;
@@ -858,6 +978,7 @@ public class MainActivity extends Activity {
         final JSONObject room=activeRoom;final int version=screen;final String id=room.optString("room");
         queue.execute(()->{
             try{
+                syncOutbox();
                 JSONArray messages=(JSONArray)rpc("messages",args("room",id));
                 runOnUiThread(()->{
                     if(version!=screen||activeRoom!=room||!owner||!foreground||isDestroyed())return;
@@ -899,7 +1020,7 @@ public class MainActivity extends Activity {
     }
     private void confirmPhoto(){
         page("Share selected photo");Uri uri=pendingPhoto;String room=photoRoom;
-        button("Send photo to selected conversation",()->task(()->rpc("send",args("room",room,"photo",photo(uri))),v->{pendingPhoto=null;photoRoom=null;home();}));
+        button("Send photo to selected conversation",()->task(()->rpc("send",args("room",room,"photo",photo(uri),"client_id",java.util.UUID.randomUUID().toString())),v->{pendingPhoto=null;photoRoom=null;home();}));
         button("Discard",()->{pendingPhoto=null;photoRoom=null;home();});
     }
     private static String displayValue(JSONObject o,String key){return o.isNull(key)?"—":o.optString(key);}
@@ -917,20 +1038,27 @@ public class MainActivity extends Activity {
     private void renderSubscription(JSONObject a,JSONArray requests)throws Exception{
         page("private chate · ₹100 per month");
         label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
-        label("Plan: ₹100 per month · secure UPI payment");
+        label("Plan: ₹100 per month · secure online UPI payment");
+        if (paymentConfirmationPending) {
+            label("Checking Razorpay confirmation automatically. Access turns on after the verified payment reaches the server.");
+            timer.removeCallbacks(paymentConfirmationPoll);
+            timer.postDelayed(paymentConfirmationPoll, 5000);
+        }
         if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
-            button("Pay ₹100 securely with UPI",()->task(
-                this::paymentCheckoutUrl,
+            label("Payments need an internet connection. After payment, the app returns here and checks activation automatically.");
+            button("Pay ₹100 securely with UPI",()->{
+                if (!online()) { status.setText("Connect to the internet to start payment."); return; }
+                task(this::paymentCheckoutUrl,
                 value->{
                     String checkout=(String)value;
                     try{
                         startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(checkout)));
-                        status.setText("Complete payment on the secure page, then return and refresh access.");
+                        status.setText("Complete payment on the secure page. The app will reopen and check activation automatically.");
                     }catch(Exception ex){
                         status.setText("Could not open the secure payment page. Please try again.");
                     }
-                }
-            ));
+                });
+            });
         }
         for(int i=0;i<requests.length();i++){
             JSONObject r=requests.getJSONObject(i);
