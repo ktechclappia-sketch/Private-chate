@@ -81,6 +81,8 @@ Deno.serve(async (req) => {
         upi_link: false, // Standard hosted checkout keeps UPI, including Google Pay, alongside other payment methods.
         reference_id: orderId,
         description: "Privacy Chat monthly subscription",
+        callback_url: "https://ktechclappia-sketch.github.io/Private-chate/privacy-chat-info/payment-return.html",
+        callback_method: "get",
         expire_by: Math.floor(Date.now() / 1000) + 2700,
         reminder_enable: false,
         notify: { sms: false, email: false },

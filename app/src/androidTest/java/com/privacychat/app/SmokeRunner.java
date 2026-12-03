@@ -104,7 +104,11 @@ public class SmokeRunner extends Instrumentation {
         waitFor(a,text,30000);runOnMainSync(()->find(a.getWindow().getDecorView(),text).performClick());
     }
     private void fill(Activity a,String hint,String value){
-        runOnMainSync(()->((EditText)find(a.getWindow().getDecorView(),hint)).setText(value));
+        waitFor(a,hint,30000);
+        runOnMainSync(() -> {
+            TextView input = find(a.getWindow().getDecorView(), hint);
+            if (input instanceof EditText) ((EditText) input).setText(value);
+        });
     }
     private void unlock(Activity a,String password){
         waitFor(a,"Unlock",30000);fill(a,"Secret PIN",password);click(a,"Unlock");
@@ -128,11 +132,11 @@ public class SmokeRunner extends Instrumentation {
             Activity setup=launch();
             waitFor(setup,"Set your two PINs",30000);
             fill(setup,"Full chat PIN · 4 digits","123");
-            fill(setup,"Empty view PIN · 4 digits","9876");
+            fill(setup,"Second PIN · 4 digits","9876");
             click(setup,"Save PINs");
             waitFor(setup,"Enter exactly four digits for each PIN",30000);
             fill(setup,"Full chat PIN · 4 digits","0123");
-            fill(setup,"Empty view PIN · 4 digits","9876");
+            fill(setup,"Second PIN · 4 digits","9876");
             click(setup,"Save PINs");
             try {
                 waitFor(setup,"Unlock",120000);
@@ -149,17 +153,24 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Set your two PINs") && !visible(a,"Sign in"),
                     "Session and one-time password setup survive relaunch");
             unlock(a,"1111");waitFor(a,"Incorrect password",30000);
-            unlock(a,"9876");waitFor(a,"No conversations",30000);
-            check(!visible(a,"Test group"),"Restricted mode");click(a,"Lock");
+            unlock(a,"9876");
+            click(a,"Weekend plans\nShall we meet on Sunday?");
+            fill(a,"Message","Local reply");
+            click(a,"Send");
+            waitFor(a,"Local reply",30000);
+            runOnMainSync(a::onBackPressed);
+            waitFor(a,"Conversations",30000);
+            check(!visible(a,"Test group\nGroup chat"),"Second PIN must not reveal private chats");
+            click(a,"Lock");
             FixtureActivity.enabled=true;FixtureActivity.active=true;FixtureActivity.tester=true;
             unlock(a,"0123");waitFor(a,"Active",30000);
             check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
             waitFor(a,"Conversations",30000);
-            click(a,"Test group");waitFor(a,"Send",30000);check(visible(a,"Private conversation"),"Unique conversation header");fill(a,"Write a message…","Android UI message");click(a,"Send");
+            click(a,"Test group\nGroup chat");waitFor(a,"Send",30000);check(visible(a,"Private conversation"),"Unique conversation header");fill(a,"Write a message…","Android UI message");click(a,"Send");
             waitFor(a,"Android UI message",30000);runOnMainSync(a::onBackPressed);waitFor(a,"Conversations",30000);
-            click(a,"Test group");waitFor(a,"Send",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
+            click(a,"Test group\nGroup chat");waitFor(a,"Send",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
 
             // The server fixture changes while the member view is still open; no tap/refresh.
             FixtureActivity.enabled=false;FixtureActivity.active=false;
@@ -167,7 +178,7 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Pay ₹100 securely with UPI"),"Disabled account cannot purchase");
             FixtureActivity.enabled=true;FixtureActivity.tester=false;
             click(a,"Refresh access");waitFor(a,"Pay ₹100 securely with UPI",30000);click(a,"Pay ₹100 securely with UPI");
-            waitFor(a,"Complete payment on the secure page, then return and refresh access.",30000);
+            waitFor(a,"Complete payment on the secure page. The app will reopen and check activation automatically.",30000);
             check(FixtureActivity.checkout!=null,"Hosted checkout opens");
             check("https".equals(FixtureActivity.checkout.getData().getScheme()),"Hosted checkout uses HTTPS");
             check("checkout.example.invalid".equals(FixtureActivity.checkout.getData().getHost()),"Hosted checkout destination");
