@@ -111,7 +111,7 @@ begin
    on conflict (sender,client_id) where client_id is not null do nothing;
  end if;
  elsif op='messages' then
- select jsonb_agg(to_jsonb(t) order by t.id) into result from (select m.id,u.email,m.body,m.photo is not null as photo,m.sent_at from privacy_chat.messages m join auth.users u on m.sender=u.id where m.room_id=r and m.id<coalesce((args->>'before')::bigint,9223372036854775807) order by m.id desc limit 40)t;
+ select jsonb_agg(to_jsonb(t) order by t.id) into result from (select m.id,u.email,m.body,m.photo is not null as photo,m.sent_at,m.client_id from privacy_chat.messages m join auth.users u on m.sender=u.id where m.room_id=r and m.id<coalesce((args->>'before')::bigint,9223372036854775807) order by m.id desc limit 40)t;
  elsif op='photo' then select to_jsonb(photo) into strict result from privacy_chat.messages where room_id=r and id=(args->>'id')::bigint;
  else raise exception 'Action unavailable'; end if;
  end if;
