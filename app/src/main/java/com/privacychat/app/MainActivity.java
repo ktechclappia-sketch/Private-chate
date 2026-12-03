@@ -53,7 +53,6 @@ public class MainActivity extends Activity {
     private String currentPageTitle = "";
     private boolean pinkUserDashboard;
     private boolean busy, foreground, owner, unlocked, settingSecrets;
-    private Uri pendingPhoto;
     private JSONObject photoRoom;
     private final java.util.Map<String, java.util.List<String>> localReplies = new java.util.HashMap<>();
     private Uri pendingPaymentProof;
@@ -293,7 +292,6 @@ public class MainActivity extends Activity {
         clearAttachments();cancelAccessChecks();timer.removeCallbacks(lockTimer);login();
     }
     private void clearAttachments(){
-        pendingPhoto=null;
         photoRoom=null;
         pendingPaymentProof=null;
         paymentProofRequestId=null;
@@ -733,10 +731,6 @@ public class MainActivity extends Activity {
             }
             if (!access.getBoolean("active")) {
                 subscription(access);
-                return;
-            }
-            if (pendingPhoto != null && photoRoom != null) {
-                confirmPhoto();
                 return;
             }
 
@@ -1198,12 +1192,11 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
         if (req == 17) {
-            if (owner && photoRoom != null && result == RESULT_OK && data != null && data.getData() != null) {
-                pendingPhoto = data.getData();
-                confirmPhoto();
-            } else {
-                pendingPhoto = null;
-                photoRoom = null;
+            JSONObject room = photoRoom;
+            photoRoom = null;
+            if (owner && room != null && room == activeRoom && result == RESULT_OK && data != null) {
+                Uri selected = data.getData();
+                if (selected != null) sendSelectedPhoto(room, selected);
             }
             return;
         }
@@ -1227,26 +1220,17 @@ public class MainActivity extends Activity {
             for(int quality=80;quality>=20;quality-=15){bytes.reset();bitmap.compress(Bitmap.CompressFormat.JPEG,quality,bytes);if(bytes.size()<=375000)return Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP);}
             throw new Exception("Choose a smaller picture");}finally{bitmap.recycle();}
     }
-    private void confirmPhoto(){
-        if (!owner || pendingPhoto == null || photoRoom == null) return;
-        Uri uri = pendingPhoto;
-        JSONObject room = photoRoom;
+    private void sendSelectedPhoto(JSONObject room, Uri uri) {
         String clientId = java.util.UUID.randomUUID().toString();
-        page("Share selected photo");
-        label(room.optString("title", "Conversation"));
-        dashboardButton(root, "Send photo", true, () -> task(() ->
-                rpc("send", args("room", room.optString("room"), "photo", photo(uri),
-                        "client_id", clientId)), result -> {
-            pendingPhoto = null;
-            photoRoom = null;
-            thread(room, null);
+        task(() -> rpc("send", args("room", room.optString("room"), "photo", photo(uri),
+                "client_id", clientId)), result -> {
             boolean queued = result instanceof JSONObject && ((JSONObject) result).optBoolean("queued");
+            if (queued) {
+                thread(room, null);
+            } else {
+                scheduleMessagePoll(0);
+            }
             Toast.makeText(this, queued ? "Photo queued for sending" : "Photo sent", Toast.LENGTH_SHORT).show();
-        }));
-        button("Discard", () -> {
-            pendingPhoto = null;
-            photoRoom = null;
-            thread(room, null);
         });
     }
     private static String displayValue(JSONObject o,String key){return o.isNull(key)?"—":o.optString(key);}
