@@ -6,8 +6,10 @@ create table if not exists privacy_chat.admin_emails(email text primary key);
 create table if not exists privacy_chat.people(id uuid primary key references auth.users on delete cascade);
 create table if not exists privacy_chat.rooms(id uuid primary key default gen_random_uuid(), title text not null, kind text not null check(kind in ('personal','group')), owner_id uuid not null references privacy_chat.people, pair text unique);
 create table if not exists privacy_chat.members(room_id uuid references privacy_chat.rooms on delete cascade, person uuid references privacy_chat.people, accepted boolean not null default false, primary key(room_id,person));
-create table if not exists privacy_chat.messages(id bigint generated always as identity primary key, room_id uuid not null references privacy_chat.rooms on delete cascade, sender uuid not null references privacy_chat.people, body text not null, photo text, sent_at timestamptz not null default now());
+create table if not exists privacy_chat.messages(id bigint generated always as identity primary key, room_id uuid not null references privacy_chat.rooms on delete cascade, sender uuid not null references privacy_chat.people, body text not null, photo text, client_id uuid, sent_at timestamptz not null default now());
+alter table privacy_chat.messages add column if not exists client_id uuid;
 create index if not exists privacy_chat_message_thread on privacy_chat.messages(room_id,id desc);
+create unique index if not exists privacy_chat_message_sender_client on privacy_chat.messages(sender,client_id) where client_id is not null;
 revoke all on all tables in schema privacy_chat from public,anon,authenticated;
 
 create or replace function privacy_chat.handle(op text, args jsonb) returns jsonb
@@ -73,9 +75,10 @@ begin
  elsif op='send' then
  if room.kind='personal' and exists(select 1 from privacy_chat.members where room_id=r and not accepted) then raise exception 'Awaiting acceptance'; end if;
  if length(coalesce(args->>'body',''))>4000 or length(coalesce(args->>'photo',''))>500000 or (trim(coalesce(args->>'body',''))='' and coalesce(args->>'photo','')='') then raise exception 'Invalid message'; end if;
- insert into privacy_chat.messages(room_id,sender,body,photo) values(r,me,coalesce(args->>'body',''),args->>'photo');
+ insert into privacy_chat.messages(room_id,sender,body,photo,client_id) values(r,me,coalesce(args->>'body',''),args->>'photo',nullif(args->>'client_id','')::uuid)
+ on conflict (sender,client_id) where client_id is not null do nothing;
  elsif op='messages' then
- select jsonb_agg(to_jsonb(t) order by t.id) into result from (select m.id,u.email,m.body,m.photo is not null as photo,m.sent_at from privacy_chat.messages m join auth.users u on m.sender=u.id where m.room_id=r and m.id<coalesce((args->>'before')::bigint,9223372036854775807) order by m.id desc limit 40)t;
+ select jsonb_agg(to_jsonb(t) order by t.id) into result from (select m.id,u.email,m.body,m.photo is not null as photo,m.client_id,m.sent_at from privacy_chat.messages m join auth.users u on m.sender=u.id where m.room_id=r and m.id<coalesce((args->>'before')::bigint,9223372036854775807) order by m.id desc limit 40)t;
  elsif op='photo' then select to_jsonb(photo) into strict result from privacy_chat.messages where room_id=r and id=(args->>'id')::bigint;
  else raise exception 'Action unavailable'; end if;
  end if;

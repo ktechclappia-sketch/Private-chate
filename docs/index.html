@@ -38,10 +38,10 @@
       <button type="button" data-view="collections">Monthly collection</button>
     </nav>
     <section id="users" class="view">
-      <div class="section-head"><h2>Registered users</h2><span id="user-count"></span></div>
+      <div class="section-head"><h2>Registered users</h2><div class="inline-actions"><span id="user-count"></span><button type="button" class="primary" id="export-users">Export Excel</button></div></div>
       <p class="explain">Remove access blocks a user's app sign-in but keeps the account and payment history. Restore access re-enables it. Permanent account deletion is not available here.</p>
       <div class="filters">
-        <label>Search by email<input type="search" id="user-search" placeholder="Email address"></label>
+        <label>Search by email<input type="search" id="user-search" placeholder="Name, mobile, or email"></label>
         <label>Access status<select id="user-filter">
           <option value="">All statuses</option><option>Active</option><option>Expired</option><option>Inactive</option>
           <option>Free testing</option><option>Admin free</option><option>Deactivated</option>

@@ -61,6 +61,9 @@ function emptyMask() {
 function setAuthMode(mode) {
   state.authMode=mode;
   $('auth-title').textContent=mode==='login'?'Welcome back':'Create your account';
+  $('signup-profile-fields').classList.toggle('hidden',mode==='login');
+  $('auth-full-name').required=mode==='signup';
+  $('auth-mobile').required=mode==='signup';
   $('auth-subtitle').textContent=mode==='login'?'Sign in to your private space':'Start your invitation-only account';
   $('auth-submit').textContent=mode==='login'?'Sign in →':'Create account →';
   $('auth-switch').textContent=mode==='login'?'New here? Create an account':'Already registered? Sign in';
@@ -71,7 +74,13 @@ async function authSubmit(e) {
   e.preventDefault();
   if(!configured || !state.sb) {toast('Supabase config is not ready. See START_HERE.');return;}
   const email=$('auth-email').value.trim().toLowerCase(), password=$('auth-password').value;
+  const fullName=$('auth-full-name').value.trim();
+  const mobile=$('auth-mobile').value.replace(/[\\s()-]/g,'');
   if(password.length<8){toast('Use at least 8 characters.');return;}
+  if(state.authMode==='signup'){
+    if(fullName.length<2||fullName.length>100){toast('Enter your full name.');return;}
+    if(!/^\\+?[0-9]{10,15}$/.test(mobile)){toast('Enter a valid mobile number with country code if needed.');return;}
+  }
   $('auth-submit').disabled=true;
   try {
     if(state.authMode==='login') {
@@ -81,7 +90,7 @@ async function authSubmit(e) {
       if(!data?.user)throw new Error('Could not sign in.');
       await enterApp(data.user);
     }else{
-      const {data,error}=await state.sb.auth.signUp({email,password});
+      const {data,error}=await state.sb.auth.signUp({email,password,options:{data:{registration_app:'privacy_chat',full_name:fullName,mobile}}});
       if(error)throw error;
       if(data?.session && data?.user)await enterApp(data.user);
       else { setAuthMode('login'); $('auth-password').value='';toast('Account requested. Check your email for confirmation.',6000); }
@@ -91,16 +100,37 @@ async function authSubmit(e) {
 }
 
 async function enterApp(user) {
-  // Register only this signed-in user as a Privacy Chat participant.
-  // Do not create global auth.users triggers or backfill restaurant users.
-  const {error:profileError}=await state.sb.rpc('pc_register_self');
-  if(profileError){
-    await state.sb.auth.signOut();
-    throw new Error('Privacy Chat profile could not be created: '+errorText(profileError));
-  }
   state.user=user;
-  // First verified account sign-in or restored session: require native local lock setup.
-  // After the setup, future starts show the local unlock screen, not email login.
+  const metadata=user.user_metadata||{};
+  const {data:profile,error}=await state.sb.rpc('privacy_register_self',{
+    p_full_name:metadata.full_name||'',p_mobile:metadata.mobile||''
+  });
+  if(error)throw new Error('Could not save your profile: '+errorText(error));
+  if(!profile?.complete){
+    $('profile-full-name').value=metadata.full_name||'';
+    $('profile-mobile').value=metadata.mobile||'';
+    $('profile-dialog').showModal();
+    return;
+  }
+  await finishEnterApp(user);
+}
+async function saveProfile(e){
+  e.preventDefault();
+  const fullName=$('profile-full-name').value.trim();
+  const mobile=$('profile-mobile').value.replace(/[\\s()-]/g,'');
+  if(fullName.length<2||fullName.length>100){toast('Enter your full name.');return;}
+  if(!/^\\+?[0-9]{10,15}$/.test(mobile)){toast('Enter a valid mobile number with country code if needed.');return;}
+  const button=$('profile-save');button.disabled=true;
+  try{
+    const {data,error}=await state.sb.rpc('privacy_register_self',{p_full_name:fullName,p_mobile:mobile});
+    if(error)throw error;
+    if(!data?.complete)throw new Error('Profile details were not saved.');
+    $('profile-dialog').close();
+    await finishEnterApp(state.user);
+  }catch(e){toast(errorText(e),5500);}
+  finally{button.disabled=false;}
+}
+async function finishEnterApp(user) {
   if(isAndroidApp)location.href='privacychat://session-ready';
   $('auth-password').value='';
   $('my-email').textContent=user.email || '';
@@ -554,6 +584,7 @@ function init(){
   else state.sb=window.supabase.createClient(config.supabaseUrl,config.supabasePublishableKey,
     {auth:{persistSession:isAndroidApp,autoRefreshToken:true,detectSessionInUrl:false}});
   $('auth-form').addEventListener('submit',authSubmit);
+  $('profile-form').addEventListener('submit',saveProfile);
   $('resend-verification').addEventListener('click',resendVerification);
   $('create-group-form').addEventListener('submit',createGroup);
   $('group-members-button').addEventListener('click',openGroupMembers);

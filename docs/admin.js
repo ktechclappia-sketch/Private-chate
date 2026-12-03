@@ -153,14 +153,15 @@ async function token(expected) {
 }
 async function load(expected) {
   const bearer=await token(expected);
-  const [fresh,requests]=await Promise.all([
+  const [fresh,requests,users]=await Promise.all([
     api('/rest/v1/rpc/privacy_admin_report',{},bearer),
-    api('/rest/v1/rpc/privacy_payment_request_action',{op:'admin_pending',args:{}},bearer)
+    api('/rest/v1/rpc/privacy_payment_request_action',{op:'admin_pending',args:{}},bearer),
+    api('/rest/v1/rpc/privacy_admin_users',{},bearer)
   ]);
   if(expected!==generation) return;
-  if(!fresh || !fresh.summary || !Array.isArray(fresh.users) || !Array.isArray(fresh.payments) || !Array.isArray(fresh.monthly) || !Array.isArray(requests))
+  if(!fresh || !fresh.summary || !Array.isArray(fresh.users) || !Array.isArray(fresh.payments) || !Array.isArray(fresh.monthly) || !Array.isArray(requests) || !Array.isArray(users))
     throw new Error('The server returned an incomplete admin report.');
-  report=fresh;paymentRequests=requests;
+  report=fresh;report.users=users;paymentRequests=requests;
   renderMetrics();renderUsers();renderRequests();renderPayments();renderMonthly();
   byId('updated').textContent='Updated '+timeFormat.format(new Date())+' IST';
   byId('login').hidden=true;byId('panel').hidden=false;byId('tools').hidden=false;
@@ -233,10 +234,29 @@ function openPaymentRequest(userId,email) {
   byId('request-dialog').showModal();
   byId('request-reason').focus();
 }
+function csvCell(value) {
+  let text=String(value??'');
+  if(/^[\s]*[=+\-@]/.test(text))text="'"+text;
+  return '"'+text.replace(/"/g,'""')+'"';
+}
+function exportUsers() {
+  if(!report)return;
+  const query=lower(byId('user-search').value.trim()), filter=byId('user-filter').value;
+  const rows=report.users.filter(u=>
+    [u.full_name,u.mobile,u.email].some(value=>lower(value).includes(query)) && (!filter || u.status===filter));
+  const matrix=[['Full name','Mobile','Email','Status','Joined','Subscription start','Subscription end']];
+  for(const u of rows)matrix.push([u.full_name||'',u.mobile||'',u.email||'',u.status||'',u.created_at||'',u.start||'',u.end||'']);
+  const csv='\uFEFF'+matrix.map(row=>row.map(csvCell).join(',')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='Privacy_Chat_Users_'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+}
 function renderUsers() {
   if(!report)return;
   const query=lower(byId('user-search').value.trim()), filter=byId('user-filter').value;
-  const subset=report.users.filter(u=>lower(u.email).includes(query) && (!filter || u.status===filter));
+  const subset=report.users.filter(u=>
+    [u.full_name,u.mobile,u.email].some(value=>lower(value).includes(query)) && (!filter || u.status===filter));
   byId('user-count').textContent=subset.length+' of '+report.users.length;
   const rows=subset.map(u=>{
     const actions=element('div',undefined,'actions');
@@ -248,9 +268,9 @@ function renderUsers() {
       actions.append(action(freeLabel,()=>ask('set_free_testing',{user_id:u.id,value:!u.free_testing},freeLabel+'?',u.email,freeLabel)),
         action(stateLabel,()=>ask('set_user_enabled',{user_id:u.id,value:!u.enabled},stateLabel+' for this user?',u.email,stateLabel)));
     }
-    return [u.email,pill(u.status),date(u.start),date(u.end),actions];
+    return [u.full_name||'Not provided',u.mobile||'Not provided',u.email,pill(u.status),date(u.created_at),date(u.start),date(u.end),actions];
   });
-  table('user-list',['Email','Status','Subscription start','Subscription end','Access controls'],rows,'No matching registered users.');
+  table('user-list',['Full name','Mobile','Email','Status','Joined','Subscription start','Subscription end','Access controls'],rows,'No matching registered users.');
 }
 function viewProof(path) {
   const safe=String(path||'');
@@ -312,6 +332,7 @@ byId('logout').addEventListener('click',()=>run(async()=>{
 }));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>selectView(b.dataset.view)));
 byId('user-search').addEventListener('input',renderUsers);byId('user-filter').addEventListener('change',renderUsers);
+byId('export-users').addEventListener('click',exportUsers);
 byId('payment-search').addEventListener('input',renderPayments);byId('payment-filter').addEventListener('change',renderPayments);
 for (const eventName of ['pointerdown','keydown','touchstart','scroll']) {
   window.addEventListener(eventName,recordActivity,{passive:true});
