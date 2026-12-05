@@ -770,6 +770,7 @@ public class MainActivity extends Activity {
                 dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
                 dashboardSection(admin ? "Payments" : "Subscription");
                 if (admin) {
+                    dashboardButton(root, "Subscription price & offer", false, this::adminPricing);
                     dashboardButton(root, "Review UPI payments", false, this::reviews);
                     return;
                 }
@@ -780,7 +781,7 @@ public class MainActivity extends Activity {
                         JSONObject request = requests.getJSONObject(i);
                         String state = request.optString("status");
                         if ("requested".equalsIgnoreCase(state) || "rejected".equalsIgnoreCase(state)) {
-                            label("Payment request · ₹100 · " + request.optString("reason"));
+                            label("Payment request · " + price(request.optLong("amount_paise", CloudConfig.MONTHLY_PRICE_PAISE)) + " · " + request.optString("reason"));
                             if ("rejected".equalsIgnoreCase(state)) {
                                 label("Review note: " + request.optString("admin_note", "Please resubmit proof."));
                             }
@@ -1201,7 +1202,7 @@ public class MainActivity extends Activity {
             return;
         }
         if(result!=RESULT_OK||data==null)return;
-        if(req==18){pendingPaymentProof=data.getData();status.setText("Unlock and reopen the payment request to submit the attached screenshot.");}
+        if(req==18){pendingPaymentProof=data.getData();status.setText("Screenshot attached. Return to the payment request to submit it with your UTR.");}
         else if(req==19){
             Uri destination=data.getData();
             task(()->exportBackup(destination), value->{
@@ -1241,53 +1242,98 @@ public class MainActivity extends Activity {
     protected String paymentCheckoutUrl() throws Exception {
         return CloudPurchase.createPaymentLink(token());
     }
-    private void subscription(JSONObject a){
-        page("private chate · ₹100 per month");label("Loading payment requests…");
-        task(this::paymentRequests,value->renderSubscription(a,(JSONArray)value));
+    private static String price(long paise){
+        return "₹"+(paise%100==0?String.valueOf(paise/100):String.format(Locale.US,"%.2f",paise/100.0));
     }
-    private void renderSubscription(JSONObject a,JSONArray requests)throws Exception{
-        page("private chate · ₹100 per month");
+    private void subscription(JSONObject a){
+        page("Privacy Chat subscription");label("Loading current price and payment requests…");
+        task(()->{
+            JSONObject data=new JSONObject();
+            data.put("requests",CloudPurchase.paymentRequests(token()));
+            data.put("pricing",CloudPurchase.paymentPricing(token()));
+            return data;
+        },value->renderSubscription(a,(JSONObject)value));
+    }
+    private void renderSubscription(JSONObject a,JSONObject data)throws Exception{
+        JSONArray requests=data.optJSONArray("requests");if(requests==null)requests=new JSONArray();
+        JSONObject pricing=data.optJSONObject("pricing");if(pricing==null)pricing=new JSONObject();
+        long base=pricing.optLong("monthly_amount_paise",CloudConfig.MONTHLY_PRICE_PAISE);
+        long discount=pricing.optLong("discount_paise",0);
+        long finalPrice=pricing.optLong("final_amount_paise",Math.max(100,base-discount));
+        String offer=pricing.optString("offer_title","").trim();
+        page("Privacy Chat subscription");
         label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
-        label("Plan: ₹100 per month · secure online UPI payment");
-        if (paymentConfirmationPending) {
-            label("Checking Razorpay confirmation automatically. Access turns on after the verified payment reaches the server.");
-            timer.removeCallbacks(paymentConfirmationPoll);
-            timer.postDelayed(paymentConfirmationPoll, 5000);
-        }
-        if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
-            label("Payments need an internet connection. After payment, the app returns here and checks activation automatically.");
-            button("Pay ₹100 securely with UPI",()->{
-                if (!online()) { status.setText("Connect to the internet to start payment."); return; }
-                task(this::paymentCheckoutUrl,
-                value->{
-                    String checkout=(String)value;
-                    try{
-                        startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(checkout)));
-                        status.setText("Complete payment on the secure page. The app will reopen and check activation automatically.");
-                    }catch(Exception ex){
-                        status.setText("Could not open the secure payment page. Please try again.");
-                    }
-                });
-            });
-        }
-        for(int i=0;i<requests.length();i++){
-            JSONObject r=requests.getJSONObject(i);
-            String state=r.optString("status","requested");
-            label("Previous payment request · "+state.toUpperCase(java.util.Locale.ROOT));
-            String requestReason = r.optString("reason", "").trim();
-            if (!requestReason.isEmpty()) label("Reason: " + requestReason);
-            if("pending".equalsIgnoreCase(state)){
-                label("A previous UPI proof is awaiting review. Do not pay it again until its status is resolved.");
-            }else if("approved".equalsIgnoreCase(state)){
-                label("This payment request was approved.");
-            }else if("rejected".equalsIgnoreCase(state)){
-                label("Previous manual payment request was rejected. Use secure payment above for a new payment.");
-            }else{
-                label("Use secure payment above. New payments are activated automatically after gateway confirmation.");
+        label("Monthly price: "+price(base));
+        if(discount>0){
+            label((offer.isEmpty()?"Offer":offer)+" · Save "+price(discount));
+            label("You pay: "+price(finalPrice)+" per month");
+        }else label("You pay: "+price(finalPrice)+" per month");
+        label("UPI ID: "+CloudConfig.UPI_ID);
+        if (a.optBoolean("admin")) {
+            button("Manage price & offer",this::adminPricing);
+        } else if(a.optBoolean("enabled",true)) {
+            JSONObject open=null;
+            for(int i=0;i<requests.length();i++){
+                JSONObject candidate=requests.getJSONObject(i);
+                String state=candidate.optString("status","");
+                if("requested".equalsIgnoreCase(state)||"rejected".equalsIgnoreCase(state)||"pending".equalsIgnoreCase(state)){
+                    open=candidate;break;
+                }
             }
-        }
-        if("pending".equalsIgnoreCase(a.optString("payment")) && requests.length()==0){
-            label("A previous UPI payment proof is awaiting review. Contact support before paying again.");
+            if(open==null){
+                button("Create UPI payment request",()->{
+                    if(!online()){status.setText("Connect to the internet to request payment.");return;}
+                    task(()->CloudPurchase.requestPayment(token()),v->{status.setText("Payment request created. Current offer is saved for this payment.");subscription(a);});
+                });
+            }else{
+                String id=open.optString("id"),state=open.optString("status","requested");
+                long requestAmount=open.optLong("amount_paise",finalPrice);
+                long requestBase=open.optLong("base_amount_paise",requestAmount);
+                long requestDiscount=open.optLong("discount_paise",0);
+                String requestOffer=open.optString("offer_title","").trim();
+                label("Payment request · "+state.toUpperCase(Locale.ROOT));
+                if(requestDiscount>0)label((requestOffer.isEmpty()?"Offer":requestOffer)+" · "+price(requestBase)+" − "+price(requestDiscount));
+                label("Amount to pay: "+price(requestAmount));
+                if("pending".equalsIgnoreCase(state)){
+                    label("Payment proof submitted. Admin approval is pending; do not pay again yet.");
+                }else{
+                    label("Pay the exact amount above to this UPI ID, then submit the UTR and screenshot.");
+                    button("Open UPI app · "+price(requestAmount),()->{
+                        if(!online()){status.setText("Connect to the internet before paying.");return;}
+                        Uri pay=Uri.parse("upi://pay").buildUpon().appendQueryParameter("pa",CloudConfig.UPI_ID)
+                                .appendQueryParameter("pn","Privacy Chat")
+                                .appendQueryParameter("am",String.format(Locale.US,"%.2f",requestAmount/100.0))
+                                .appendQueryParameter("cu","INR").appendQueryParameter("tn","Privacy Chat monthly subscription").build();
+                        try{startActivity(new Intent(Intent.ACTION_VIEW,pay));}
+                        catch(Exception ex){status.setText("No UPI app opened. Pay the exact amount to the UPI ID shown above.");}
+                    });
+                    button("Copy UPI ID",()->{
+                        try{
+                            android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Privacy Chat UPI ID",CloudConfig.UPI_ID));
+                            status.setText("UPI ID copied.");
+                        }catch(Exception ex){status.setText("UPI ID: "+CloudConfig.UPI_ID);}
+                    });
+                    EditText utr=field("UPI UTR / transaction reference",android.text.InputType.TYPE_CLASS_TEXT);
+                    button(pendingPaymentProof!=null&&id.equals(paymentProofRequestId)?"Screenshot attached · choose another":"Attach payment screenshot",()->{
+                        paymentProofRequestId=id;
+                        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                        try{startActivityForResult(pick,18);}catch(Exception ex){status.setText("Could not open your photos.");}
+                    });
+                    if(pendingPaymentProof!=null&&id.equals(paymentProofRequestId))label("Payment screenshot is attached.");
+                    button("Submit payment for Admin approval",()->{
+                        String reference=utr.getText().toString().trim();Uri proof=pendingPaymentProof;
+                        if(reference.length()<8||reference.length()>80){status.setText("Enter the UTR/reference number (8–80 characters).");return;}
+                        if(proof==null||!id.equals(paymentProofRequestId)){status.setText("Attach the payment screenshot first.");return;}
+                        if(!online()){status.setText("Connect to the internet to submit payment proof.");return;}
+                        task(()->{
+                            byte[] jpeg=Base64.decode(photo(proof),Base64.DEFAULT);
+                            CloudPurchase.submitProof(token(),uid(),id,reference,jpeg);return null;
+                        },v->{pendingPaymentProof=null;paymentProofRequestId=null;status.setText("Payment proof sent to Admin.");subscription(a);});
+                    });
+                }
+                String reason=open.optString("reason","").trim();if(!reason.isEmpty())label("Note: "+reason);
+            }
         }
         button("My account",this::account);button("Refresh access",this::home);button("Lock",this::lock);
     }
@@ -1299,6 +1345,7 @@ public class MainActivity extends Activity {
                 JSONObject data=new JSONObject();String bearer=token();
                 try{String q="/rest/v1/privacy_payments?select=amount_paise,upi_reference,status,created_at&user_id=eq."+Uri.encode(uid())+"&order=created_at.desc&limit=20";data.put("payments",new JSONArray(CloudPurchase.request(q,bearer,null)));}
                 catch(Exception e){data.put("payments_error",e.getMessage()==null?"Unavailable":e.getMessage());}
+                try{data.put("pricing",CloudPurchase.paymentPricing(bearer));}catch(Exception ignored){}
                 try{data.put("devices",new JSONArray(CloudPurchase.request("/rest/v1/rpc/privacy_chat_list_devices",bearer,new JSONObject())));}
                 catch(Exception e){data.put("devices_error",e.getMessage()==null?"Unavailable":e.getMessage());}
                 return data;
@@ -1310,7 +1357,9 @@ public class MainActivity extends Activity {
         String email=session.optJSONObject("user").optString("email","—");
         label("Verified account: "+email);
         String state=!a.optBoolean("enabled",true)?"Deactivated":a.optBoolean("active")?(a.optBoolean("admin")?"Admin access":"Active"):"Inactive / expired";
-        label("Access: "+state);label("Plan: ₹100 per month");
+        JSONObject pricing=data.optJSONObject("pricing");
+        long planAmount=pricing==null?CloudConfig.MONTHLY_PRICE_PAISE:pricing.optLong("final_amount_paise",CloudConfig.MONTHLY_PRICE_PAISE);
+        label("Access: "+state);label("Current monthly payment: "+price(planAmount));
         label("Subscription start: "+displayValue(a,"start"));label("Subscription end: "+displayValue(a,"end"));
         label("Latest payment: "+displayValue(a,"payment"));
         button("Subscription / renew",()->subscription(a));button("Support / help",this::support);
@@ -1330,8 +1379,37 @@ public class MainActivity extends Activity {
         label("For sign-in, subscription, or payment approval help, contact your KTech administrator.");
         label("Never share your account password or secret chat password.");
     }
+    private static int parseRupees(String text)throws Exception{
+        String clean=text==null?"":text.trim();
+        if(!clean.matches("[0-9]{1,6}"))throw new Exception("Enter a whole-rupee amount (1 to 100000).");
+        return Math.multiplyExact(Integer.parseInt(clean),100);
+    }
+    private void adminPricing(){
+        page("Subscription price & offer");button("Dashboard",this::home);
+        label("The discount is a fixed rupee amount and applies to new payment requests until you change it.");
+        task(()->CloudPurchase.paymentPricing(token()),value->renderAdminPricing((JSONObject)value));
+    }
+    private void renderAdminPricing(JSONObject pricing){
+        page("Subscription price & offer");button("Dashboard",this::home);
+        int base=pricing.optInt("monthly_amount_paise",CloudConfig.MONTHLY_PRICE_PAISE);
+        int discount=pricing.optInt("discount_paise",0);
+        EditText monthly=field("Monthly price in rupees",android.text.InputType.TYPE_CLASS_NUMBER);monthly.setText(String.valueOf(base/100));
+        EditText offerAmount=field("Fixed discount in rupees",android.text.InputType.TYPE_CLASS_NUMBER);offerAmount.setText(String.valueOf(discount/100));
+        EditText offerTitle=field("Offer name (optional)",android.text.InputType.TYPE_CLASS_TEXT);offerTitle.setText(pricing.optString("offer_title",""));
+        label("Current amount user pays: "+price(pricing.optLong("final_amount_paise",base-discount)));
+        button("Save price & offer",()->{
+            try{
+                int pricePaise=parseRupees(monthly.getText().toString());
+                int discountPaise=parseRupees(offerAmount.getText().toString().isEmpty()?"0":offerAmount.getText().toString());
+                if(pricePaise<100||pricePaise>10000000){status.setText("Monthly price must be between ₹1 and ₹100000.");return;}
+                if(discountPaise>pricePaise-100){status.setText("Discount must leave at least ₹1 to pay.");return;}
+                task(()->CloudPurchase.setPaymentPricing(token(),pricePaise,discountPaise,offerTitle.getText().toString()),v->{status.setText("Price and offer saved. New payment requests will use this amount.");adminPricing();});
+            }catch(Exception ex){status.setText(ex.getMessage()==null?"Check the price and discount.":ex.getMessage());}
+        });
+        button("Review UPI payments",this::reviews);
+    }
     private void reviews(){
-        page("UPI payment review");button("Dashboard",this::home);
-        call("payments",v->{JSONArray list=(JSONArray)v;if(list.length()==0)label("No pending payments");for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);label(p.optString("email")+" · ₹100 · "+p.optString("reference"));button("Confirm ₹100 received",()->call("approve",z->reviews(),"id",p.optString("id")));button("Reject",()->call("reject",z->reviews(),"id",p.optString("id")));}});
+        page("UPI payment review");button("Dashboard",this::home);button("Subscription price & offer",this::adminPricing);
+        call("payments",v->{JSONArray list=(JSONArray)v;if(list.length()==0)label("No pending payments");for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);String total=price(p.optLong("amount",p.optLong("amount_paise",CloudConfig.MONTHLY_PRICE_PAISE)));label(p.optString("email")+" · "+total+" · UTR "+p.optString("reference"));button("Confirm "+total+" received",()->call("approve",z->reviews(),"id",p.optString("id")));button("Reject",()->call("reject",z->reviews(),"id",p.optString("id")));}});
     }
 }

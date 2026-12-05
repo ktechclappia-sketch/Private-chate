@@ -49,6 +49,20 @@ final class CloudPurchase {
   JSONObject body=new JSONObject().put("op","my_requests").put("args",new JSONObject());
   return new JSONArray(request("/rest/v1/rpc/privacy_payment_request_action",token,body));
  }
+ static JSONObject paymentPricing(String token)throws Exception{
+  JSONObject body=new JSONObject().put("op","pricing_get").put("args",new JSONObject());
+  return new JSONObject(request("/rest/v1/rpc/privacy_payment_request_action",token,body));
+ }
+ static JSONObject setPaymentPricing(String token,int monthlyPaise,int discountPaise,String offerTitle)throws Exception{
+  JSONObject args=new JSONObject().put("monthly_amount_paise",monthlyPaise)
+   .put("discount_paise",discountPaise).put("offer_title",offerTitle==null?"":offerTitle.trim());
+  JSONObject body=new JSONObject().put("op","set_pricing").put("args",args);
+  return new JSONObject(request("/rest/v1/rpc/privacy_payment_request_action",token,body));
+ }
+ static JSONObject requestPayment(String token)throws Exception{
+  JSONObject body=new JSONObject().put("op","request_payment").put("args",new JSONObject());
+  return new JSONObject(request("/rest/v1/rpc/privacy_payment_request_action",token,body));
+ }
  static String uploadProof(String token,String userId,String requestId,byte[] jpeg)throws Exception{
   if(!userId.matches("[0-9a-fA-F-]{36}")||!requestId.matches("[0-9a-fA-F-]{36}")||jpeg==null||jpeg.length<4||jpeg.length>5242880)
    throw new IllegalArgumentException("Invalid payment proof");

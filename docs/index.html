@@ -36,6 +36,7 @@
       <button type="button" data-view="requests">Pending requests <span class="nav-count" id="nav-pending-count" aria-label="pending requests">0</span></button>
       <button type="button" data-view="payments">Payment history</button>
       <button type="button" data-view="collections">Monthly collection</button>
+      <button type="button" data-view="pricing">Pricing & offers</button>
     </nav>
     <section id="users" class="view">
       <div class="section-head"><h2>Registered users</h2><span id="user-count"></span></div>
@@ -66,6 +67,17 @@
       <div class="section-head"><h2>Monthly collection</h2></div>
       <p class="explain">Approved payments by calendar month in India. Older approvals with no recorded approval date use the submission date.</p>
       <div id="monthly-list"></div>
+    </section>
+    <section id="pricing" class="view" hidden>
+      <div class="section-head"><h2>Subscription pricing & offer</h2></div>
+      <p class="explain">Set the monthly price and a fixed rupee discount. Users see the offer and final amount before paying. New payment requests keep a snapshot of the price that was active when they were created.</p>
+      <form id="pricing-form" class="pricing-form">
+        <label>Monthly price (₹)<input id="pricing-monthly" type="number" min="1" max="100000" step="1" required></label>
+        <label>Discount (₹)<input id="pricing-discount" type="number" min="0" step="1" value="0" required></label>
+        <label>Offer name (optional)<input id="pricing-title" type="text" maxlength="80" placeholder="Example: Welcome offer"></label>
+        <p id="pricing-preview" class="pricing-preview" aria-live="polite"></p>
+        <button class="primary" type="submit">Save price & offer</button>
+      </form>
     </section>
   </div>
 </main>
