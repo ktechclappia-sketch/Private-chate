@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Bitmap;
@@ -49,6 +51,7 @@ public class MainActivity extends Activity {
     private int paymentCheckCount;
     private final Runnable paymentConfirmationPoll = this::pollPaymentConfirmation;
     private final Runnable offlineSync = this::syncIfConnected;
+    private final Runnable adminPaymentPoll = this::pollAdminPayments;
     private int screen;
     private String currentPageTitle = "";
     private boolean pinkUserDashboard;
@@ -57,6 +60,10 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, java.util.List<String>> localReplies = new java.util.HashMap<>();
     private Uri pendingPaymentProof;
     private String paymentProofRequestId;
+    private final java.util.Set<String> knownAdminPendingIds = new java.util.HashSet<>();
+    private boolean adminPaymentBaselineReady;
+    private boolean adminPaymentCheckRunning;
+    private TextView adminPaymentStatus;
     private String accessState;
     private JSONObject activeRoom;
     private LinearLayout messageList;
@@ -109,6 +116,7 @@ public class MainActivity extends Activity {
         if (owner) {
             scheduleAccessCheck();
             scheduleMessagePoll(1000);
+            scheduleAdminPaymentPoll(1000);
             timer.removeCallbacks(offlineSync);
             timer.postDelayed(offlineSync, 1000);
         }
@@ -233,8 +241,9 @@ public class MainActivity extends Activity {
         portrait("Welcome", 184);
         EditText email=field("Email",33),password=field("Account password",129);
         dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
-        button("Create account", () -> authenticate(email,password,true));
+        if (!isAdminApp()) button("Create account", () -> authenticate(email,password,true));
     }
+    private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
     private void authenticate(EditText email,EditText password,boolean signup){
         String address = email.getText().toString().trim();
         String pass = password.getText().toString();
@@ -729,12 +738,26 @@ public class MainActivity extends Activity {
                 button("Sign out", this::logout);
                 return;
             }
+            boolean admin = access.optBoolean("admin");
+            boolean adminApp = isAdminApp();
+            if (adminApp != admin) {
+                clearAttachments();
+                page(adminApp ? "Admin sign in required" : "User sign in required");
+                label(adminApp
+                        ? "Sign in with an Admin account to use the Admin dashboard."
+                        : "This account is an Admin account. Open the Privacy Chat Admin app instead.");
+                button("Sign out", this::logout);
+                return;
+            }
             if (!access.getBoolean("active")) {
                 subscription(access);
                 return;
             }
 
-            boolean admin = access.optBoolean("admin");
+            if (admin) {
+                adminDashboard();
+                return;
+            }
             String endDate=displayValue(access,"end");
             label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
             if (!online()) label("Offline mode · saved conversations and photos are available. New messages will sync when connected.");
@@ -768,12 +791,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
-                dashboardSection(admin ? "Payments" : "Subscription");
-                if (admin) {
-                    dashboardButton(root, "Subscription price & offer", false, this::adminPricing);
-                    dashboardButton(root, "Review UPI payments", false, this::reviews);
-                    return;
-                }
+                dashboardSection("Subscription");
                 dashboardButton(root, "Subscription / payment request", false, () -> subscription(access));
                 task(this::paymentRequests, response -> {
                     JSONArray requests = (JSONArray) response;
@@ -793,6 +811,77 @@ public class MainActivity extends Activity {
                 });
             });
         });
+    }
+    private void adminDashboard() {
+        page("Privacy Chat Admin");
+        label("Manage subscriptions and confirm customer UPI payments.");
+        dashboardSection("Payments");
+        adminPaymentStatus = label("Checking for pending payments…");
+        button("Review UPI payments", this::reviews);
+        button("Subscription price & offers", this::adminPricing);
+        dashboardSection("Account");
+        button("Refresh dashboard", this::home);
+        button("Lock", this::lock);
+        scheduleAdminPaymentPoll(0);
+    }
+    private void scheduleAdminPaymentPoll(long delayMs) {
+        timer.removeCallbacks(adminPaymentPoll);
+        if (isAdminApp() && owner && foreground) {
+            timer.postDelayed(adminPaymentPoll, delayMs);
+        }
+    }
+    private void pollAdminPayments() {
+        if (!isAdminApp() || !owner || !foreground || isDestroyed()) return;
+        if (adminPaymentCheckRunning) {
+            scheduleAdminPaymentPoll(5000);
+            return;
+        }
+        if (!online()) {
+            if (adminPaymentStatus != null) adminPaymentStatus.setText("Offline · payment alerts will resume when connected.");
+            scheduleAdminPaymentPoll(15000);
+            return;
+        }
+        adminPaymentCheckRunning = true;
+        executeBackground(() -> {
+            try {
+                JSONArray payments = (JSONArray) rpc("payments", new JSONObject());
+                java.util.Set<String> current = new java.util.HashSet<>();
+                for (int i = 0; i < payments.length(); i++) current.add(payments.getJSONObject(i).optString("id"));
+                runOnUiThread(() -> {
+                    adminPaymentCheckRunning = false;
+                    if (isDestroyed() || !owner) return;
+                    boolean arrived = false;
+                    if (adminPaymentBaselineReady) {
+                        for (String id : current) if (!id.isEmpty() && !knownAdminPendingIds.contains(id)) arrived = true;
+                    }
+                    knownAdminPendingIds.clear();
+                    knownAdminPendingIds.addAll(current);
+                    adminPaymentBaselineReady = true;
+                    if (adminPaymentStatus != null) {
+                        adminPaymentStatus.setText(current.size() == 0 ? "No pending payments" : current.size() + " payment(s) waiting for approval");
+                    }
+                    if (arrived) alertAdminPayment();
+                    scheduleAdminPaymentPoll(10000);
+                });
+            } catch (Exception failure) {
+                runOnUiThread(() -> {
+                    adminPaymentCheckRunning = false;
+                    if (adminPaymentStatus != null && !isDestroyed()) adminPaymentStatus.setText("Could not refresh payment alerts. Tap Refresh dashboard.");
+                    scheduleAdminPaymentPoll(20000);
+                });
+            }
+        });
+    }
+    private void alertAdminPayment() {
+        try {
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100);
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 350);
+            timer.postDelayed(() -> {
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 350);
+                timer.postDelayed(tone::release, 500);
+            }, 450);
+        } catch (Exception ignored) { }
+        Toast.makeText(this, "New UPI payment is waiting for Admin approval.", Toast.LENGTH_LONG).show();
     }
     private void confirmBackup() {
         new AlertDialog.Builder(this)
