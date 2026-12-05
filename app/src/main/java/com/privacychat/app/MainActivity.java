@@ -561,17 +561,18 @@ public class MainActivity extends Activity {
         control.setTextSize(14);
         control.setMinHeight(dp(48));
         control.setPadding(dp(10), dp(8), dp(10), dp(8));
-        control.setTextColor(pinkUserDashboard && !primary ? 0xff651238 : 0xffffedf7);
+        control.setTextColor(0xffffedf7);
         control.setTypeface(Typeface.DEFAULT_BOLD);
         control.setElevation(0);
         control.setStateListAnimator(null);
         GradientDrawable surface = pinkUserDashboard
-                ? panel(primary ? 0xff8b104c : 0xffffc5df, 0xffff83bb, 14)
+                ? panel(primary ? 0xffa91d68 : 0xff251322,
+                        primary ? 0xfff05aad : 0xff713954, 14)
                 : panel(primary ? 0xffa42062 : 0xff35162c,
                         primary ? 0xffd2478d : 0xff69334f, 14);
         if (primary) {
             surface.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-            surface.setColors(pinkUserDashboard ? new int[]{0xff850e49, 0xffa5185f}
+            surface.setColors(pinkUserDashboard ? new int[]{0xff9b1c66, 0xffcc348b}
                     : new int[]{0xff931653, 0xffb4276d});
         }
         control.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -598,7 +599,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         list.addView(row);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(panel(0xffffcde4, 0xffff8fc0, 16));
+        row.setBackground(panel(0xff211220, 0xff6f3457, 16));
         row.setPadding(dp(12), dp(4), dp(8), dp(4));
         LinearLayout.LayoutParams rowLayout = (LinearLayout.LayoutParams) row.getLayoutParams();
         rowLayout.bottomMargin = dp(8);
@@ -610,8 +611,8 @@ public class MainActivity extends Activity {
         avatar.setGravity(Gravity.CENTER);
         avatar.setTextSize(17);
         avatar.setTypeface(Typeface.DEFAULT_BOLD);
-        avatar.setTextColor(0xffffd9ec);
-        avatar.setBackground(panel(group ? 0xffa82065 : 0xff84204e, 0, 21));
+        avatar.setTextColor(0xffffe8f5);
+        avatar.setBackground(panel(group ? 0xff9f246c : 0xff70204f, 0xffd64e9e, 21));
         avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
@@ -623,13 +624,13 @@ public class MainActivity extends Activity {
                 caption.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         open.setText(caption);
         open.setTextSize(16);
-        open.setTextColor(0xff651238);
+        open.setTextColor(0xffffeaf5);
         open.setMinHeight(dp(54));
         open.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         open.setPadding(dp(12), dp(8), dp(12), dp(8));
         open.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x33ff95cb), null,
-                panel(Color.WHITE, 0, 12)));
+                panel(0xff2a1828, 0, 12)));
         row.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
         Runnable openChat = () -> { if (!busy) thread(room, null); };
         row.setOnClickListener(view -> openChat.run());
@@ -638,15 +639,16 @@ public class MainActivity extends Activity {
 
     private void showConversationSearch(JSONArray conversations) {
         if (conversations.length() == 0) {
-            label("No conversations");
+            label("No conversations yet");
+            label("Start a private conversation or create a group to see chats here.");
             return;
         }
 
         EditText search = field("Search chats", android.text.InputType.TYPE_CLASS_TEXT);
         search.setSingleLine(true);
-        search.setTextColor(0xff651238);
-        search.setHintTextColor(0xff803653);
-        search.setBackground(panel(0xffffdeec, 0xffff8fc0, 14));
+        search.setTextColor(0xffffedf7);
+        search.setHintTextColor(0xffbd90ac);
+        search.setBackground(panel(0xff1d111f, 0xff66324e, 14));
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list);
@@ -680,36 +682,41 @@ public class MainActivity extends Activity {
 
     private void home() {
         if (!owner) return;
-        page("private chate");
+        page("Privacy Chat");
         pinkUserDashboard = true;
         pageScroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xffac2269, 0xff961653, 0xff82134f}));
+                new int[]{0xff09070c, 0xff170b18, 0xff0b080e}));
         timer.removeCallbacks(offlineSync);
         timer.postDelayed(offlineSync, 1000);
         LinearLayout hero = dashboardRow();
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable gradient = panel(0xffffb5d6, 0xffffd3e8, 22);
-        gradient.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-        gradient.setColors(new int[]{0xffffd2e7, 0xffffa9d2});
-        hero.setBackground(gradient);
+        hero.setBackground(panel(0xff1d0e1d, 0xff8b3c68, 22));
         LinearLayout.LayoutParams heroLayout = (LinearLayout.LayoutParams) hero.getLayoutParams();
         heroLayout.bottomMargin = dp(12);
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.privacy_chat_icon);
-        logo.setBackground(panel(0xff39152e, 0, 14));
+        logo.setBackground(panel(0xff261226, 0xffa83c79, 16));
         logo.setClipToOutline(true);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         hero.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
 
+        LinearLayout heroCopy = new LinearLayout(this);
+        heroCopy.setOrientation(LinearLayout.VERTICAL);
+        heroCopy.setPadding(dp(14), 0, 0, 0);
+        hero.addView(heroCopy, new LinearLayout.LayoutParams(0, -2, 1));
         TextView chatsTitle = new TextView(this);
-        chatsTitle.setText("Your chats");
-        chatsTitle.setTextColor(0xff651238);
+        chatsTitle.setText("Privacy Chat");
+        chatsTitle.setTextColor(0xffffe8f4);
         chatsTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        chatsTitle.setTextSize(25);
-        chatsTitle.setPadding(dp(14), 0, 0, 0);
-        hero.addView(chatsTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        chatsTitle.setTextSize(24);
+        heroCopy.addView(chatsTitle);
+        TextView tagline = new TextView(this);
+        tagline.setText("Your chats. Your space.");
+        tagline.setTextColor(0xffff8fc9);
+        tagline.setTextSize(13);
+        heroCopy.addView(tagline);
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "My account", false, this::account);
         dashboardButton(navigation, "Refresh", false, this::home);
@@ -760,9 +767,27 @@ public class MainActivity extends Activity {
                 return;
             }
             String endDate=displayValue(access,"end");
-            label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
+            TextView accessBadge = label("●  " + ("—".equals(endDate) ? "Account active" : "Active until " + endDate));
+            accessBadge.setTextColor(0xffff91c7);
+            accessBadge.setTextSize(13);
             if (!online()) label("Offline mode · saved conversations and photos are available. New messages will sync when connected.");
-            label("Chats and photos are cleared daily after 12:00 AM IST. Save a backup before midnight.");
+            LinearLayout privacyCard = new LinearLayout(this);
+            privacyCard.setGravity(Gravity.CENTER_VERTICAL);
+            privacyCard.setPadding(dp(14), dp(11), dp(14), dp(11));
+            privacyCard.setBackground(panel(0xff1b101d, 0xff58304e, 16));
+            LinearLayout.LayoutParams privacyLayout = new LinearLayout.LayoutParams(-1, -2);
+            privacyLayout.setMargins(0, dp(4), 0, dp(8));
+            root.addView(privacyCard, privacyLayout);
+            TextView lockMark = new TextView(this);
+            lockMark.setText("🔒");
+            lockMark.setTextSize(21);
+            lockMark.setPadding(0, 0, dp(12), 0);
+            privacyCard.addView(lockMark);
+            TextView privacyText = new TextView(this);
+            privacyText.setText("Private conversations\nChats and photos are cleared daily after 12:00 AM IST. Back up anything you want to keep.");
+            privacyText.setTextColor(0xfff1d9e8);
+            privacyText.setTextSize(12);
+            privacyCard.addView(privacyText, new LinearLayout.LayoutParams(0, -2, 1));
             dashboardSection("Conversations");
             LinearLayout chatActions = dashboardRow();
             dashboardButton(chatActions, "New chat", true, () -> entry(false));
