@@ -63,14 +63,17 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:bundleRelease
+        run: gradle :app:testUserDebugUnitTest :app:testAdminDebugUnitTest :app:lintUserDebug :app:lintAdminDebug :app:assembleUserDebug :app:assembleAdminDebug :app:assembleUserRelease :app:assembleAdminRelease :app:bundleUserRelease :app:bundleAdminRelease
       - uses: actions/upload-artifact@v4
         with:
           name: Privacy-Chat-Android-Artifacts
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/apk/user/debug/*.apk
+            app/build/outputs/apk/admin/debug/*.apk
+            app/build/outputs/apk/user/release/*.apk
+            app/build/outputs/apk/admin/release/*.apk
+            app/build/outputs/bundle/userRelease/*.aab
+            app/build/outputs/bundle/adminRelease/*.aab
           if-no-files-found: error
           retention-days: 30
 # Keep the Android 10–16 API 29–36 regression matrix enabled for every app and test change.
@@ -92,7 +95,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: gradle :app:assembleUserDebug :app:assembleUserDebugAndroidTest
       - name: Enable emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
