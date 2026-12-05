@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Bitmap;
@@ -49,6 +51,7 @@ public class MainActivity extends Activity {
     private int paymentCheckCount;
     private final Runnable paymentConfirmationPoll = this::pollPaymentConfirmation;
     private final Runnable offlineSync = this::syncIfConnected;
+    private final Runnable adminPaymentPoll = this::pollAdminPayments;
     private int screen;
     private String currentPageTitle = "";
     private boolean pinkUserDashboard;
@@ -57,6 +60,11 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, java.util.List<String>> localReplies = new java.util.HashMap<>();
     private Uri pendingPaymentProof;
     private String paymentProofRequestId;
+    private final java.util.Set<String> knownAdminPendingIds = new java.util.HashSet<>();
+    private boolean adminPaymentBaselineReady;
+    private boolean adminPaymentCheckRunning;
+    private TextView adminPaymentStatus;
+    private TextView adminRegisteredValue, adminActiveValue, adminExpiredValue, adminCollectionValue;
     private String accessState;
     private JSONObject activeRoom;
     private LinearLayout messageList;
@@ -109,6 +117,7 @@ public class MainActivity extends Activity {
         if (owner) {
             scheduleAccessCheck();
             scheduleMessagePoll(1000);
+            scheduleAdminPaymentPoll(1000);
             timer.removeCallbacks(offlineSync);
             timer.postDelayed(offlineSync, 1000);
         }
@@ -233,8 +242,9 @@ public class MainActivity extends Activity {
         portrait("Welcome", 184);
         EditText email=field("Email",33),password=field("Account password",129);
         dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
-        button("Create account", () -> authenticate(email,password,true));
+        if (!isAdminApp()) button("Create account", () -> authenticate(email,password,true));
     }
+    private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
     private void authenticate(EditText email,EditText password,boolean signup){
         String address = email.getText().toString().trim();
         String pass = password.getText().toString();
@@ -551,17 +561,18 @@ public class MainActivity extends Activity {
         control.setTextSize(14);
         control.setMinHeight(dp(48));
         control.setPadding(dp(10), dp(8), dp(10), dp(8));
-        control.setTextColor(pinkUserDashboard && !primary ? 0xff651238 : 0xffffedf7);
+        control.setTextColor(0xffffedf7);
         control.setTypeface(Typeface.DEFAULT_BOLD);
         control.setElevation(0);
         control.setStateListAnimator(null);
         GradientDrawable surface = pinkUserDashboard
-                ? panel(primary ? 0xff8b104c : 0xffffc5df, 0xffff83bb, 14)
+                ? panel(primary ? 0xffa91d68 : 0xff251322,
+                        primary ? 0xfff05aad : 0xff713954, 14)
                 : panel(primary ? 0xffa42062 : 0xff35162c,
                         primary ? 0xffd2478d : 0xff69334f, 14);
         if (primary) {
             surface.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-            surface.setColors(pinkUserDashboard ? new int[]{0xff850e49, 0xffa5185f}
+            surface.setColors(pinkUserDashboard ? new int[]{0xff9b1c66, 0xffcc348b}
                     : new int[]{0xff931653, 0xffb4276d});
         }
         control.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -588,7 +599,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         list.addView(row);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(panel(0xffffcde4, 0xffff8fc0, 16));
+        row.setBackground(panel(0xff211220, 0xff6f3457, 16));
         row.setPadding(dp(12), dp(4), dp(8), dp(4));
         LinearLayout.LayoutParams rowLayout = (LinearLayout.LayoutParams) row.getLayoutParams();
         rowLayout.bottomMargin = dp(8);
@@ -600,8 +611,8 @@ public class MainActivity extends Activity {
         avatar.setGravity(Gravity.CENTER);
         avatar.setTextSize(17);
         avatar.setTypeface(Typeface.DEFAULT_BOLD);
-        avatar.setTextColor(0xffffd9ec);
-        avatar.setBackground(panel(group ? 0xffa82065 : 0xff84204e, 0, 21));
+        avatar.setTextColor(0xffffe8f5);
+        avatar.setBackground(panel(group ? 0xff9f246c : 0xff70204f, 0xffd64e9e, 21));
         avatar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
@@ -613,13 +624,13 @@ public class MainActivity extends Activity {
                 caption.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         open.setText(caption);
         open.setTextSize(16);
-        open.setTextColor(0xff651238);
+        open.setTextColor(0xffffeaf5);
         open.setMinHeight(dp(54));
         open.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         open.setPadding(dp(12), dp(8), dp(12), dp(8));
         open.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x33ff95cb), null,
-                panel(Color.WHITE, 0, 12)));
+                panel(0xff2a1828, 0, 12)));
         row.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
         Runnable openChat = () -> { if (!busy) thread(room, null); };
         row.setOnClickListener(view -> openChat.run());
@@ -628,15 +639,16 @@ public class MainActivity extends Activity {
 
     private void showConversationSearch(JSONArray conversations) {
         if (conversations.length() == 0) {
-            label("No conversations");
+            label("No conversations yet");
+            label("Start a private conversation or create a group to see chats here.");
             return;
         }
 
         EditText search = field("Search chats", android.text.InputType.TYPE_CLASS_TEXT);
         search.setSingleLine(true);
-        search.setTextColor(0xff651238);
-        search.setHintTextColor(0xff803653);
-        search.setBackground(panel(0xffffdeec, 0xffff8fc0, 14));
+        search.setTextColor(0xffffedf7);
+        search.setHintTextColor(0xffbd90ac);
+        search.setBackground(panel(0xff1d111f, 0xff66324e, 14));
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list);
@@ -670,36 +682,41 @@ public class MainActivity extends Activity {
 
     private void home() {
         if (!owner) return;
-        page("private chate");
+        page("Privacy Chat");
         pinkUserDashboard = true;
         pageScroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xffac2269, 0xff961653, 0xff82134f}));
+                new int[]{0xff09070c, 0xff170b18, 0xff0b080e}));
         timer.removeCallbacks(offlineSync);
         timer.postDelayed(offlineSync, 1000);
         LinearLayout hero = dashboardRow();
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable gradient = panel(0xffffb5d6, 0xffffd3e8, 22);
-        gradient.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
-        gradient.setColors(new int[]{0xffffd2e7, 0xffffa9d2});
-        hero.setBackground(gradient);
+        hero.setBackground(panel(0xff1d0e1d, 0xff8b3c68, 22));
         LinearLayout.LayoutParams heroLayout = (LinearLayout.LayoutParams) hero.getLayoutParams();
         heroLayout.bottomMargin = dp(12);
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.privacy_chat_icon);
-        logo.setBackground(panel(0xff39152e, 0, 14));
+        logo.setBackground(panel(0xff261226, 0xffa83c79, 16));
         logo.setClipToOutline(true);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         hero.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
 
+        LinearLayout heroCopy = new LinearLayout(this);
+        heroCopy.setOrientation(LinearLayout.VERTICAL);
+        heroCopy.setPadding(dp(14), 0, 0, 0);
+        hero.addView(heroCopy, new LinearLayout.LayoutParams(0, -2, 1));
         TextView chatsTitle = new TextView(this);
-        chatsTitle.setText("Your chats");
-        chatsTitle.setTextColor(0xff651238);
+        chatsTitle.setText("Privacy Chat");
+        chatsTitle.setTextColor(0xffffe8f4);
         chatsTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        chatsTitle.setTextSize(25);
-        chatsTitle.setPadding(dp(14), 0, 0, 0);
-        hero.addView(chatsTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        chatsTitle.setTextSize(24);
+        heroCopy.addView(chatsTitle);
+        TextView tagline = new TextView(this);
+        tagline.setText("Your chats. Your space.");
+        tagline.setTextColor(0xffff8fc9);
+        tagline.setTextSize(13);
+        heroCopy.addView(tagline);
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "My account", false, this::account);
         dashboardButton(navigation, "Refresh", false, this::home);
@@ -729,16 +746,48 @@ public class MainActivity extends Activity {
                 button("Sign out", this::logout);
                 return;
             }
+            boolean admin = access.optBoolean("admin");
+            boolean adminApp = isAdminApp();
+            if (adminApp != admin) {
+                clearAttachments();
+                page(adminApp ? "Admin sign in required" : "User sign in required");
+                label(adminApp
+                        ? "Sign in with an Admin account to use the Admin dashboard."
+                        : "This account is an Admin account. Open the Privacy Chat Admin app instead.");
+                button("Sign out", this::logout);
+                return;
+            }
             if (!access.getBoolean("active")) {
                 subscription(access);
                 return;
             }
 
-            boolean admin = access.optBoolean("admin");
+            if (admin) {
+                adminDashboard();
+                return;
+            }
             String endDate=displayValue(access,"end");
-            label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
+            TextView accessBadge = label("●  " + ("—".equals(endDate) ? "Account active" : "Active until " + endDate));
+            accessBadge.setTextColor(0xffff91c7);
+            accessBadge.setTextSize(13);
             if (!online()) label("Offline mode · saved conversations and photos are available. New messages will sync when connected.");
-            label("Chats and photos are cleared daily after 12:00 AM IST. Save a backup before midnight.");
+            LinearLayout privacyCard = new LinearLayout(this);
+            privacyCard.setGravity(Gravity.CENTER_VERTICAL);
+            privacyCard.setPadding(dp(14), dp(11), dp(14), dp(11));
+            privacyCard.setBackground(panel(0xff1b101d, 0xff58304e, 16));
+            LinearLayout.LayoutParams privacyLayout = new LinearLayout.LayoutParams(-1, -2);
+            privacyLayout.setMargins(0, dp(4), 0, dp(8));
+            root.addView(privacyCard, privacyLayout);
+            TextView lockMark = new TextView(this);
+            lockMark.setText("🔒");
+            lockMark.setTextSize(21);
+            lockMark.setPadding(0, 0, dp(12), 0);
+            privacyCard.addView(lockMark);
+            TextView privacyText = new TextView(this);
+            privacyText.setText("Private conversations\nChats and photos are cleared daily after 12:00 AM IST. Back up anything you want to keep.");
+            privacyText.setTextColor(0xfff1d9e8);
+            privacyText.setTextSize(12);
+            privacyCard.addView(privacyText, new LinearLayout.LayoutParams(0, -2, 1));
             dashboardSection("Conversations");
             LinearLayout chatActions = dashboardRow();
             dashboardButton(chatActions, "New chat", true, () -> entry(false));
@@ -768,11 +817,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
-                dashboardSection(admin ? "Payments" : "Subscription");
-                if (admin) {
-                    dashboardButton(root, "Review UPI payments", false, this::reviews);
-                    return;
-                }
+                dashboardSection("Subscription");
                 dashboardButton(root, "Subscription / payment request", false, () -> subscription(access));
                 task(this::paymentRequests, response -> {
                     JSONArray requests = (JSONArray) response;
@@ -780,7 +825,7 @@ public class MainActivity extends Activity {
                         JSONObject request = requests.getJSONObject(i);
                         String state = request.optString("status");
                         if ("requested".equalsIgnoreCase(state) || "rejected".equalsIgnoreCase(state)) {
-                            label("Payment request · ₹100 · " + request.optString("reason"));
+                            label("Payment request · " + price(request.optLong("amount_paise", CloudConfig.MONTHLY_PRICE_PAISE)) + " · " + request.optString("reason"));
                             if ("rejected".equalsIgnoreCase(state)) {
                                 label("Review note: " + request.optString("admin_note", "Please resubmit proof."));
                             }
@@ -792,6 +837,188 @@ public class MainActivity extends Activity {
                 });
             });
         });
+    }
+    private void adminDashboard() {
+        page("Privacy Chat Admin");
+        label("Subscription and payment overview");
+        dashboardSection("Overview");
+        LinearLayout firstRow = dashboardRow();
+        adminRegisteredValue = adminMetric(firstRow, "Registered users");
+        adminActiveValue = adminMetric(firstRow, "Active users");
+        LinearLayout secondRow = dashboardRow();
+        adminExpiredValue = adminMetric(secondRow, "Expired users");
+        adminCollectionValue = adminMetric(secondRow, "Collected");
+        dashboardSection("Payments");
+        adminPaymentStatus = label("Checking pending UPI payments…");
+        button("Review pending payments", this::reviews);
+        LinearLayout reportLinks = dashboardRow();
+        dashboardButton(reportLinks, "Payment history", false, this::adminPaymentHistory);
+        dashboardButton(reportLinks, "Monthly collection", false, this::adminMonthlyCollection);
+        dashboardSection("Users");
+        button("Users & access", this::adminUsers);
+        dashboardSection("Subscription");
+        button("Subscription price & offers", this::adminPricing);
+        dashboardSection("Account");
+        LinearLayout accountActions = dashboardRow();
+        dashboardButton(accountActions, "Refresh", false, this::home);
+        dashboardButton(accountActions, "Lock", false, this::lock);
+        task(() -> CloudPurchase.adminReport(token()), value -> renderAdminOverview((JSONObject) value));
+        scheduleAdminPaymentPoll(0);
+    }
+    private TextView adminMetric(LinearLayout row, String title) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(13), dp(12), dp(8), dp(12));
+        card.setBackground(panel(0xff321526, 0xff72405a, 16));
+        LinearLayout.LayoutParams cardLayout = new LinearLayout.LayoutParams(0, dp(76), 1f);
+        cardLayout.setMargins(0, 0, dp(9), dp(9));
+        row.addView(card, cardLayout);
+        TextView value = new TextView(this);
+        value.setText("—");
+        value.setTextColor(0xffffc3dc);
+        value.setTextSize(21);
+        value.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(value);
+        TextView caption = new TextView(this);
+        caption.setText(title);
+        caption.setTextColor(0xfff2d4e2);
+        caption.setTextSize(12);
+        card.addView(caption);
+        return value;
+    }
+    private void renderAdminOverview(JSONObject report) throws Exception {
+        JSONObject summary = report.optJSONObject("summary");
+        if (summary == null) throw new Exception("Admin summary is unavailable. Refresh and try again.");
+        if (adminRegisteredValue != null) adminRegisteredValue.setText(String.valueOf(summary.optInt("registered")));
+        if (adminActiveValue != null) adminActiveValue.setText(String.valueOf(summary.optInt("active")));
+        if (adminExpiredValue != null) adminExpiredValue.setText(String.valueOf(summary.optInt("expired")));
+        if (adminCollectionValue != null) adminCollectionValue.setText(price(summary.optLong("total_collection_paise")));
+    }
+    private JSONObject fetchAdminReport() throws Exception {
+        return CloudPurchase.adminReport(token());
+    }
+    private void adminUsers() {
+        page("Users & access");
+        button("Admin dashboard", this::home);
+        label("Manage customer access. Admin accounts are protected.");
+        task(this::fetchAdminReport, value -> {
+            JSONArray users = ((JSONObject) value).optJSONArray("users");
+            if (users == null || users.length() == 0) { label("No registered users."); return; }
+            for (int i = 0; i < users.length(); i++) {
+                JSONObject user = users.getJSONObject(i);
+                String userId = user.optString("id");
+                String email = user.optString("email", "Unknown user");
+                boolean protectedAdmin = user.optBoolean("is_admin");
+                boolean enabled = user.optBoolean("enabled", true);
+                boolean free = user.optBoolean("free_testing");
+                label(email + " · " + user.optString("status", "Inactive"));
+                label("Subscription: " + user.optString("start", "—") + " → " + user.optString("end", "—"));
+                if (protectedAdmin) {
+                    label("Protected Admin account");
+                    continue;
+                }
+                LinearLayout actions = dashboardRow();
+                dashboardButton(actions, enabled ? "Deactivate" : "Restore access", false, () ->
+                        new AlertDialog.Builder(this).setTitle(enabled ? "Deactivate user?" : "Restore user access?")
+                                .setMessage(email).setNegativeButton("Cancel", null)
+                                .setPositiveButton("Confirm", (dialog, which) ->
+                                        call("set_user_enabled", ignored -> adminUsers(),
+                                                "user_id", userId, "value", !enabled)).show());
+                dashboardButton(actions, free ? "Remove free access" : "Grant free access", false, () ->
+                        new AlertDialog.Builder(this).setTitle(free ? "Remove free access?" : "Grant free access?")
+                                .setMessage(email).setNegativeButton("Cancel", null)
+                                .setPositiveButton("Confirm", (dialog, which) ->
+                                        call("set_free_testing", ignored -> adminUsers(),
+                                                "user_id", userId, "value", !free)).show());
+            }
+        });
+    }
+    private void adminPaymentHistory() {
+        page("Payment history");
+        button("Admin dashboard", this::home);
+        task(this::fetchAdminReport, value -> {
+            JSONArray payments = ((JSONObject) value).optJSONArray("payments");
+            if (payments == null || payments.length() == 0) { label("No payment records."); return; }
+            for (int i = 0; i < Math.min(payments.length(), 50); i++) {
+                JSONObject payment = payments.getJSONObject(i);
+                label(payment.optString("email", "User") + " · " + price(payment.optLong("amount"))
+                        + " · " + payment.optString("status", "unknown"));
+                label("UPI reference: " + payment.optString("reference", "—")
+                        + " · " + payment.optString("date", "—"));
+            }
+        });
+    }
+    private void adminMonthlyCollection() {
+        page("Monthly collection");
+        button("Admin dashboard", this::home);
+        task(this::fetchAdminReport, value -> {
+            JSONArray months = ((JSONObject) value).optJSONArray("monthly");
+            if (months == null || months.length() == 0) { label("No approved payments yet."); return; }
+            for (int i = 0; i < months.length(); i++) {
+                JSONObject month = months.getJSONObject(i);
+                label(month.optString("month", "—") + " · " + month.optInt("count") + " approvals"
+                        + " · " + price(month.optLong("amount_paise")));
+            }
+        });
+    }
+    private void scheduleAdminPaymentPoll(long delayMs) {
+        timer.removeCallbacks(adminPaymentPoll);
+        if (isAdminApp() && owner && foreground) {
+            timer.postDelayed(adminPaymentPoll, delayMs);
+        }
+    }
+    private void pollAdminPayments() {
+        if (!isAdminApp() || !owner || !foreground || isDestroyed()) return;
+        if (adminPaymentCheckRunning) {
+            scheduleAdminPaymentPoll(5000);
+            return;
+        }
+        if (!online()) {
+            if (adminPaymentStatus != null) adminPaymentStatus.setText("Offline · payment alerts will resume when connected.");
+            scheduleAdminPaymentPoll(15000);
+            return;
+        }
+        adminPaymentCheckRunning = true;
+        executeBackground(() -> {
+            try {
+                JSONArray payments = (JSONArray) rpc("payments", new JSONObject());
+                java.util.Set<String> current = new java.util.HashSet<>();
+                for (int i = 0; i < payments.length(); i++) current.add(payments.getJSONObject(i).optString("id"));
+                runOnUiThread(() -> {
+                    adminPaymentCheckRunning = false;
+                    if (isDestroyed() || !owner) return;
+                    boolean arrived = false;
+                    if (adminPaymentBaselineReady) {
+                        for (String id : current) if (!id.isEmpty() && !knownAdminPendingIds.contains(id)) arrived = true;
+                    }
+                    knownAdminPendingIds.clear();
+                    knownAdminPendingIds.addAll(current);
+                    adminPaymentBaselineReady = true;
+                    if (adminPaymentStatus != null) {
+                        adminPaymentStatus.setText(current.size() == 0 ? "No pending payments" : current.size() + " payment(s) waiting for approval");
+                    }
+                    if (arrived) alertAdminPayment();
+                    scheduleAdminPaymentPoll(10000);
+                });
+            } catch (Exception failure) {
+                runOnUiThread(() -> {
+                    adminPaymentCheckRunning = false;
+                    if (adminPaymentStatus != null && !isDestroyed()) adminPaymentStatus.setText("Could not refresh payment alerts. Tap Refresh dashboard.");
+                    scheduleAdminPaymentPoll(20000);
+                });
+            }
+        });
+    }
+    private void alertAdminPayment() {
+        try {
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100);
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 350);
+            timer.postDelayed(() -> {
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 350);
+                timer.postDelayed(tone::release, 500);
+            }, 450);
+        } catch (Exception ignored) { }
+        Toast.makeText(this, "New UPI payment is waiting for Admin approval.", Toast.LENGTH_LONG).show();
     }
     private void confirmBackup() {
         new AlertDialog.Builder(this)
@@ -1201,7 +1428,7 @@ public class MainActivity extends Activity {
             return;
         }
         if(result!=RESULT_OK||data==null)return;
-        if(req==18){pendingPaymentProof=data.getData();status.setText("Unlock and reopen the payment request to submit the attached screenshot.");}
+        if(req==18){pendingPaymentProof=data.getData();status.setText("Screenshot attached. Return to the payment request to submit it with your UTR.");}
         else if(req==19){
             Uri destination=data.getData();
             task(()->exportBackup(destination), value->{
@@ -1241,53 +1468,98 @@ public class MainActivity extends Activity {
     protected String paymentCheckoutUrl() throws Exception {
         return CloudPurchase.createPaymentLink(token());
     }
-    private void subscription(JSONObject a){
-        page("private chate · ₹100 per month");label("Loading payment requests…");
-        task(this::paymentRequests,value->renderSubscription(a,(JSONArray)value));
+    private static String price(long paise){
+        return "₹"+(paise%100==0?String.valueOf(paise/100):String.format(Locale.US,"%.2f",paise/100.0));
     }
-    private void renderSubscription(JSONObject a,JSONArray requests)throws Exception{
-        page("private chate · ₹100 per month");
+    private void subscription(JSONObject a){
+        page("Privacy Chat subscription");label("Loading current price and payment requests…");
+        task(()->{
+            JSONObject data=new JSONObject();
+            data.put("requests",CloudPurchase.paymentRequests(token()));
+            data.put("pricing",CloudPurchase.paymentPricing(token()));
+            return data;
+        },value->renderSubscription(a,(JSONObject)value));
+    }
+    private void renderSubscription(JSONObject a,JSONObject data)throws Exception{
+        JSONArray requests=data.optJSONArray("requests");if(requests==null)requests=new JSONArray();
+        JSONObject pricing=data.optJSONObject("pricing");if(pricing==null)pricing=new JSONObject();
+        long base=pricing.optLong("monthly_amount_paise",CloudConfig.MONTHLY_PRICE_PAISE);
+        long discount=pricing.optLong("discount_paise",0);
+        long finalPrice=pricing.optLong("final_amount_paise",Math.max(100,base-discount));
+        String offer=pricing.optString("offer_title","").trim();
+        page("Privacy Chat subscription");
         label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
-        label("Plan: ₹100 per month · secure online UPI payment");
-        if (paymentConfirmationPending) {
-            label("Checking Razorpay confirmation automatically. Access turns on after the verified payment reaches the server.");
-            timer.removeCallbacks(paymentConfirmationPoll);
-            timer.postDelayed(paymentConfirmationPoll, 5000);
-        }
-        if(!a.optBoolean("admin") && a.optBoolean("enabled",true)){
-            label("Payments need an internet connection. After payment, the app returns here and checks activation automatically.");
-            button("Pay ₹100 securely with UPI",()->{
-                if (!online()) { status.setText("Connect to the internet to start payment."); return; }
-                task(this::paymentCheckoutUrl,
-                value->{
-                    String checkout=(String)value;
-                    try{
-                        startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(checkout)));
-                        status.setText("Complete payment on the secure page. The app will reopen and check activation automatically.");
-                    }catch(Exception ex){
-                        status.setText("Could not open the secure payment page. Please try again.");
-                    }
-                });
-            });
-        }
-        for(int i=0;i<requests.length();i++){
-            JSONObject r=requests.getJSONObject(i);
-            String state=r.optString("status","requested");
-            label("Previous payment request · "+state.toUpperCase(java.util.Locale.ROOT));
-            String requestReason = r.optString("reason", "").trim();
-            if (!requestReason.isEmpty()) label("Reason: " + requestReason);
-            if("pending".equalsIgnoreCase(state)){
-                label("A previous UPI proof is awaiting review. Do not pay it again until its status is resolved.");
-            }else if("approved".equalsIgnoreCase(state)){
-                label("This payment request was approved.");
-            }else if("rejected".equalsIgnoreCase(state)){
-                label("Previous manual payment request was rejected. Use secure payment above for a new payment.");
-            }else{
-                label("Use secure payment above. New payments are activated automatically after gateway confirmation.");
+        label("Monthly price: "+price(base));
+        if(discount>0){
+            label((offer.isEmpty()?"Offer":offer)+" · Save "+price(discount));
+            label("You pay: "+price(finalPrice)+" per month");
+        }else label("You pay: "+price(finalPrice)+" per month");
+        label("UPI ID: "+CloudConfig.UPI_ID);
+        if (a.optBoolean("admin")) {
+            button("Manage price & offer",this::adminPricing);
+        } else if(a.optBoolean("enabled",true)) {
+            JSONObject open=null;
+            for(int i=0;i<requests.length();i++){
+                JSONObject candidate=requests.getJSONObject(i);
+                String state=candidate.optString("status","");
+                if("requested".equalsIgnoreCase(state)||"rejected".equalsIgnoreCase(state)||"pending".equalsIgnoreCase(state)){
+                    open=candidate;break;
+                }
             }
-        }
-        if("pending".equalsIgnoreCase(a.optString("payment")) && requests.length()==0){
-            label("A previous UPI payment proof is awaiting review. Contact support before paying again.");
+            if(open==null){
+                button("Create UPI payment request",()->{
+                    if(!online()){status.setText("Connect to the internet to request payment.");return;}
+                    task(()->CloudPurchase.requestPayment(token()),v->{status.setText("Payment request created. Current offer is saved for this payment.");subscription(a);});
+                });
+            }else{
+                String id=open.optString("id"),state=open.optString("status","requested");
+                long requestAmount=open.optLong("amount_paise",finalPrice);
+                long requestBase=open.optLong("base_amount_paise",requestAmount);
+                long requestDiscount=open.optLong("discount_paise",0);
+                String requestOffer=open.optString("offer_title","").trim();
+                label("Payment request · "+state.toUpperCase(Locale.ROOT));
+                if(requestDiscount>0)label((requestOffer.isEmpty()?"Offer":requestOffer)+" · "+price(requestBase)+" − "+price(requestDiscount));
+                label("Amount to pay: "+price(requestAmount));
+                if("pending".equalsIgnoreCase(state)){
+                    label("Payment proof submitted. Admin approval is pending; do not pay again yet.");
+                }else{
+                    label("Pay the exact amount above to this UPI ID, then submit the UTR and screenshot.");
+                    button("Open UPI app · "+price(requestAmount),()->{
+                        if(!online()){status.setText("Connect to the internet before paying.");return;}
+                        Uri pay=Uri.parse("upi://pay").buildUpon().appendQueryParameter("pa",CloudConfig.UPI_ID)
+                                .appendQueryParameter("pn","Privacy Chat")
+                                .appendQueryParameter("am",String.format(Locale.US,"%.2f",requestAmount/100.0))
+                                .appendQueryParameter("cu","INR").appendQueryParameter("tn","Privacy Chat monthly subscription").build();
+                        try{startActivity(new Intent(Intent.ACTION_VIEW,pay));}
+                        catch(Exception ex){status.setText("No UPI app opened. Pay the exact amount to the UPI ID shown above.");}
+                    });
+                    button("Copy UPI ID",()->{
+                        try{
+                            android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Privacy Chat UPI ID",CloudConfig.UPI_ID));
+                            status.setText("UPI ID copied.");
+                        }catch(Exception ex){status.setText("UPI ID: "+CloudConfig.UPI_ID);}
+                    });
+                    EditText utr=field("UPI UTR / transaction reference",android.text.InputType.TYPE_CLASS_TEXT);
+                    button(pendingPaymentProof!=null&&id.equals(paymentProofRequestId)?"Screenshot attached · choose another":"Attach payment screenshot",()->{
+                        paymentProofRequestId=id;
+                        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                        try{startActivityForResult(pick,18);}catch(Exception ex){status.setText("Could not open your photos.");}
+                    });
+                    if(pendingPaymentProof!=null&&id.equals(paymentProofRequestId))label("Payment screenshot is attached.");
+                    button("Submit payment for Admin approval",()->{
+                        String reference=utr.getText().toString().trim();Uri proof=pendingPaymentProof;
+                        if(reference.length()<8||reference.length()>80){status.setText("Enter the UTR/reference number (8–80 characters).");return;}
+                        if(proof==null||!id.equals(paymentProofRequestId)){status.setText("Attach the payment screenshot first.");return;}
+                        if(!online()){status.setText("Connect to the internet to submit payment proof.");return;}
+                        task(()->{
+                            byte[] jpeg=Base64.decode(photo(proof),Base64.DEFAULT);
+                            CloudPurchase.submitProof(token(),uid(),id,reference,jpeg);return null;
+                        },v->{pendingPaymentProof=null;paymentProofRequestId=null;status.setText("Payment proof sent to Admin.");subscription(a);});
+                    });
+                }
+                String reason=open.optString("reason","").trim();if(!reason.isEmpty())label("Note: "+reason);
+            }
         }
         button("My account",this::account);button("Refresh access",this::home);button("Lock",this::lock);
     }
@@ -1299,6 +1571,7 @@ public class MainActivity extends Activity {
                 JSONObject data=new JSONObject();String bearer=token();
                 try{String q="/rest/v1/privacy_payments?select=amount_paise,upi_reference,status,created_at&user_id=eq."+Uri.encode(uid())+"&order=created_at.desc&limit=20";data.put("payments",new JSONArray(CloudPurchase.request(q,bearer,null)));}
                 catch(Exception e){data.put("payments_error",e.getMessage()==null?"Unavailable":e.getMessage());}
+                try{data.put("pricing",CloudPurchase.paymentPricing(bearer));}catch(Exception ignored){}
                 try{data.put("devices",new JSONArray(CloudPurchase.request("/rest/v1/rpc/privacy_chat_list_devices",bearer,new JSONObject())));}
                 catch(Exception e){data.put("devices_error",e.getMessage()==null?"Unavailable":e.getMessage());}
                 return data;
@@ -1310,7 +1583,9 @@ public class MainActivity extends Activity {
         String email=session.optJSONObject("user").optString("email","—");
         label("Verified account: "+email);
         String state=!a.optBoolean("enabled",true)?"Deactivated":a.optBoolean("active")?(a.optBoolean("admin")?"Admin access":"Active"):"Inactive / expired";
-        label("Access: "+state);label("Plan: ₹100 per month");
+        JSONObject pricing=data.optJSONObject("pricing");
+        long planAmount=pricing==null?CloudConfig.MONTHLY_PRICE_PAISE:pricing.optLong("final_amount_paise",CloudConfig.MONTHLY_PRICE_PAISE);
+        label("Access: "+state);label("Current monthly payment: "+price(planAmount));
         label("Subscription start: "+displayValue(a,"start"));label("Subscription end: "+displayValue(a,"end"));
         label("Latest payment: "+displayValue(a,"payment"));
         button("Subscription / renew",()->subscription(a));button("Support / help",this::support);
@@ -1330,8 +1605,37 @@ public class MainActivity extends Activity {
         label("For sign-in, subscription, or payment approval help, contact your KTech administrator.");
         label("Never share your account password or secret chat password.");
     }
+    private static int parseRupees(String text)throws Exception{
+        String clean=text==null?"":text.trim();
+        if(!clean.matches("[0-9]{1,6}"))throw new Exception("Enter a whole-rupee amount (1 to 100000).");
+        return Math.multiplyExact(Integer.parseInt(clean),100);
+    }
+    private void adminPricing(){
+        page("Subscription price & offer");button("Dashboard",this::home);
+        label("The discount is a fixed rupee amount and applies to new payment requests until you change it.");
+        task(()->CloudPurchase.paymentPricing(token()),value->renderAdminPricing((JSONObject)value));
+    }
+    private void renderAdminPricing(JSONObject pricing){
+        page("Subscription price & offer");button("Dashboard",this::home);
+        int base=pricing.optInt("monthly_amount_paise",CloudConfig.MONTHLY_PRICE_PAISE);
+        int discount=pricing.optInt("discount_paise",0);
+        EditText monthly=field("Monthly price in rupees",android.text.InputType.TYPE_CLASS_NUMBER);monthly.setText(String.valueOf(base/100));
+        EditText offerAmount=field("Fixed discount in rupees",android.text.InputType.TYPE_CLASS_NUMBER);offerAmount.setText(String.valueOf(discount/100));
+        EditText offerTitle=field("Offer name (optional)",android.text.InputType.TYPE_CLASS_TEXT);offerTitle.setText(pricing.optString("offer_title",""));
+        label("Current amount user pays: "+price(pricing.optLong("final_amount_paise",base-discount)));
+        button("Save price & offer",()->{
+            try{
+                int pricePaise=parseRupees(monthly.getText().toString());
+                int discountPaise=parseRupees(offerAmount.getText().toString().isEmpty()?"0":offerAmount.getText().toString());
+                if(pricePaise<100||pricePaise>10000000){status.setText("Monthly price must be between ₹1 and ₹100000.");return;}
+                if(discountPaise>pricePaise-100){status.setText("Discount must leave at least ₹1 to pay.");return;}
+                task(()->CloudPurchase.setPaymentPricing(token(),pricePaise,discountPaise,offerTitle.getText().toString()),v->{status.setText("Price and offer saved. New payment requests will use this amount.");adminPricing();});
+            }catch(Exception ex){status.setText(ex.getMessage()==null?"Check the price and discount.":ex.getMessage());}
+        });
+        button("Review UPI payments",this::reviews);
+    }
     private void reviews(){
-        page("UPI payment review");button("Dashboard",this::home);
-        call("payments",v->{JSONArray list=(JSONArray)v;if(list.length()==0)label("No pending payments");for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);label(p.optString("email")+" · ₹100 · "+p.optString("reference"));button("Confirm ₹100 received",()->call("approve",z->reviews(),"id",p.optString("id")));button("Reject",()->call("reject",z->reviews(),"id",p.optString("id")));}});
+        page("UPI payment review");button("Dashboard",this::home);button("Subscription price & offer",this::adminPricing);
+        call("payments",v->{JSONArray list=(JSONArray)v;if(list.length()==0)label("No pending payments");for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);String total=price(p.optLong("amount",p.optLong("amount_paise",CloudConfig.MONTHLY_PRICE_PAISE)));label(p.optString("email")+" · "+total+" · UTR "+p.optString("reference"));button("Confirm "+total+" received",()->call("approve",z->reviews(),"id",p.optString("id")));button("Reject",()->call("reject",z->reviews(),"id",p.optString("id")));}});
     }
 }
