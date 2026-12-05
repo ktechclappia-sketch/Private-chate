@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private boolean adminPaymentBaselineReady;
     private boolean adminPaymentCheckRunning;
     private TextView adminPaymentStatus;
+    private TextView adminRegisteredValue, adminActiveValue, adminExpiredValue, adminCollectionValue;
     private String accessState;
     private JSONObject activeRoom;
     private LinearLayout messageList;
@@ -814,15 +815,126 @@ public class MainActivity extends Activity {
     }
     private void adminDashboard() {
         page("Privacy Chat Admin");
-        label("Manage subscriptions and confirm customer UPI payments.");
+        label("Subscription and payment overview");
+        dashboardSection("Overview");
+        LinearLayout firstRow = dashboardRow();
+        adminRegisteredValue = adminMetric(firstRow, "Registered users");
+        adminActiveValue = adminMetric(firstRow, "Active users");
+        LinearLayout secondRow = dashboardRow();
+        adminExpiredValue = adminMetric(secondRow, "Expired users");
+        adminCollectionValue = adminMetric(secondRow, "Collected");
         dashboardSection("Payments");
-        adminPaymentStatus = label("Checking for pending payments…");
-        button("Review UPI payments", this::reviews);
+        adminPaymentStatus = label("Checking pending UPI payments…");
+        button("Review pending payments", this::reviews);
+        LinearLayout reportLinks = dashboardRow();
+        dashboardButton(reportLinks, "Payment history", false, this::adminPaymentHistory);
+        dashboardButton(reportLinks, "Monthly collection", false, this::adminMonthlyCollection);
+        dashboardSection("Users");
+        button("Users & access", this::adminUsers);
+        dashboardSection("Subscription");
         button("Subscription price & offers", this::adminPricing);
         dashboardSection("Account");
-        button("Refresh dashboard", this::home);
-        button("Lock", this::lock);
+        LinearLayout accountActions = dashboardRow();
+        dashboardButton(accountActions, "Refresh", false, this::home);
+        dashboardButton(accountActions, "Lock", false, this::lock);
+        task(() -> CloudPurchase.adminReport(token()), value -> renderAdminOverview((JSONObject) value));
         scheduleAdminPaymentPoll(0);
+    }
+    private TextView adminMetric(LinearLayout row, String title) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(13), dp(12), dp(8), dp(12));
+        card.setBackground(panel(0xff321526, 0xff72405a, 16));
+        LinearLayout.LayoutParams cardLayout = new LinearLayout.LayoutParams(0, dp(76), 1f);
+        cardLayout.setMargins(0, 0, dp(9), dp(9));
+        row.addView(card, cardLayout);
+        TextView value = new TextView(this);
+        value.setText("—");
+        value.setTextColor(0xffffc3dc);
+        value.setTextSize(21);
+        value.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(value);
+        TextView caption = new TextView(this);
+        caption.setText(title);
+        caption.setTextColor(0xfff2d4e2);
+        caption.setTextSize(12);
+        card.addView(caption);
+        return value;
+    }
+    private void renderAdminOverview(JSONObject report) throws Exception {
+        JSONObject summary = report.optJSONObject("summary");
+        if (summary == null) throw new Exception("Admin summary is unavailable. Refresh and try again.");
+        if (adminRegisteredValue != null) adminRegisteredValue.setText(String.valueOf(summary.optInt("registered")));
+        if (adminActiveValue != null) adminActiveValue.setText(String.valueOf(summary.optInt("active")));
+        if (adminExpiredValue != null) adminExpiredValue.setText(String.valueOf(summary.optInt("expired")));
+        if (adminCollectionValue != null) adminCollectionValue.setText(price(summary.optLong("total_collection_paise")));
+    }
+    private JSONObject fetchAdminReport() throws Exception {
+        return CloudPurchase.adminReport(token());
+    }
+    private void adminUsers() {
+        page("Users & access");
+        button("Admin dashboard", this::home);
+        label("Manage customer access. Admin accounts are protected.");
+        task(this::fetchAdminReport, value -> {
+            JSONArray users = ((JSONObject) value).optJSONArray("users");
+            if (users == null || users.length() == 0) { label("No registered users."); return; }
+            for (int i = 0; i < users.length(); i++) {
+                JSONObject user = users.getJSONObject(i);
+                String userId = user.optString("id");
+                String email = user.optString("email", "Unknown user");
+                boolean protectedAdmin = user.optBoolean("is_admin");
+                boolean enabled = user.optBoolean("enabled", true);
+                boolean free = user.optBoolean("free_testing");
+                label(email + " · " + user.optString("status", "Inactive"));
+                label("Subscription: " + user.optString("start", "—") + " → " + user.optString("end", "—"));
+                if (protectedAdmin) {
+                    label("Protected Admin account");
+                    continue;
+                }
+                LinearLayout actions = dashboardRow();
+                dashboardButton(actions, enabled ? "Deactivate" : "Restore access", false, () ->
+                        new AlertDialog.Builder(this).setTitle(enabled ? "Deactivate user?" : "Restore user access?")
+                                .setMessage(email).setNegativeButton("Cancel", null)
+                                .setPositiveButton("Confirm", (dialog, which) ->
+                                        call("set_user_enabled", ignored -> adminUsers(),
+                                                "user_id", userId, "value", !enabled)).show());
+                dashboardButton(actions, free ? "Remove free access" : "Grant free access", false, () ->
+                        new AlertDialog.Builder(this).setTitle(free ? "Remove free access?" : "Grant free access?")
+                                .setMessage(email).setNegativeButton("Cancel", null)
+                                .setPositiveButton("Confirm", (dialog, which) ->
+                                        call("set_free_testing", ignored -> adminUsers(),
+                                                "user_id", userId, "value", !free)).show());
+            }
+        });
+    }
+    private void adminPaymentHistory() {
+        page("Payment history");
+        button("Admin dashboard", this::home);
+        task(this::fetchAdminReport, value -> {
+            JSONArray payments = ((JSONObject) value).optJSONArray("payments");
+            if (payments == null || payments.length() == 0) { label("No payment records."); return; }
+            for (int i = 0; i < Math.min(payments.length(), 50); i++) {
+                JSONObject payment = payments.getJSONObject(i);
+                label(payment.optString("email", "User") + " · " + price(payment.optLong("amount"))
+                        + " · " + payment.optString("status", "unknown"));
+                label("UPI reference: " + payment.optString("reference", "—")
+                        + " · " + payment.optString("date", "—"));
+            }
+        });
+    }
+    private void adminMonthlyCollection() {
+        page("Monthly collection");
+        button("Admin dashboard", this::home);
+        task(this::fetchAdminReport, value -> {
+            JSONArray months = ((JSONObject) value).optJSONArray("monthly");
+            if (months == null || months.length() == 0) { label("No approved payments yet."); return; }
+            for (int i = 0; i < months.length(); i++) {
+                JSONObject month = months.getJSONObject(i);
+                label(month.optString("month", "—") + " · " + month.optInt("count") + " approvals"
+                        + " · " + price(month.optLong("amount_paise")));
+            }
+        });
     }
     private void scheduleAdminPaymentPoll(long delayMs) {
         timer.removeCallbacks(adminPaymentPoll);
