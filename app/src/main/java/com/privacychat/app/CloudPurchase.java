@@ -45,6 +45,9 @@ final class CloudPurchase {
  static void requestRenewal(String token)throws Exception{
   request("/rest/v1/rpc/privacy_request_renewal",token,new JSONObject());
  }
+ static JSONObject adminReport(String token)throws Exception{
+  return new JSONObject(request("/rest/v1/rpc/privacy_admin_report",token,new JSONObject()));
+ }
  static JSONArray paymentRequests(String token)throws Exception{
   JSONObject body=new JSONObject().put("op","my_requests").put("args",new JSONObject());
   return new JSONArray(request("/rest/v1/rpc/privacy_payment_request_action",token,body));
