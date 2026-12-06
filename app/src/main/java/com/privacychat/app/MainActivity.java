@@ -1465,6 +1465,14 @@ public class MainActivity extends Activity {
         return CloudPurchase.paymentRequests(token());
     }
 
+    protected JSONObject paymentPricing() throws Exception {
+        return CloudPurchase.paymentPricing(token());
+    }
+
+    protected JSONObject createPaymentRequest() throws Exception {
+        return CloudPurchase.requestPayment(token());
+    }
+
     protected String paymentCheckoutUrl() throws Exception {
         return CloudPurchase.createPaymentLink(token());
     }
@@ -1475,8 +1483,8 @@ public class MainActivity extends Activity {
         page("Privacy Chat subscription");label("Loading current price and payment requests…");
         task(()->{
             JSONObject data=new JSONObject();
-            data.put("requests",CloudPurchase.paymentRequests(token()));
-            data.put("pricing",CloudPurchase.paymentPricing(token()));
+            data.put("requests",paymentRequests());
+            data.put("pricing",paymentPricing());
             return data;
         },value->renderSubscription(a,(JSONObject)value));
     }
@@ -1509,7 +1517,7 @@ public class MainActivity extends Activity {
             if(open==null){
                 button("Create UPI payment request",()->{
                     if(!online()){status.setText("Connect to the internet to request payment.");return;}
-                    task(()->CloudPurchase.requestPayment(token()),v->{status.setText("Payment request created. Current offer is saved for this payment.");subscription(a);});
+                    task(this::createPaymentRequest,v->{status.setText("Payment request created. Current offer is saved for this payment.");subscription(a);});
                 });
             }else{
                 String id=open.optString("id"),state=open.optString("status","requested");
