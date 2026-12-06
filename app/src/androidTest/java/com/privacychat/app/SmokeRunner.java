@@ -60,7 +60,7 @@ public class SmokeRunner extends Instrumentation {
                 .put("discount_paise",0).put("final_amount_paise",10000).put("offer_title","");
         }
         @Override public void startActivity(Intent intent) {
-            checkout = intent;
+            // Ignore external UPI app launches during the isolated UI smoke test.
         }
     }
 
