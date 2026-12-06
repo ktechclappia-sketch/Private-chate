@@ -163,7 +163,7 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Test group\nGroup chat"),"Second PIN must not reveal private chats");
             click(a,"Lock");
             FixtureActivity.enabled=true;FixtureActivity.active=true;FixtureActivity.tester=true;
-            unlock(a,"0123");waitFor(a,"Active",30000);
+            unlock(a,"0123");waitFor(a,"●  Account active",30000);
             check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
