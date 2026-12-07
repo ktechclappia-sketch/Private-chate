@@ -1488,6 +1488,10 @@ public class MainActivity extends Activity {
         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
             "https://ktechclappia-sketch.github.io/Private-chate/privacy-chat-info/#privacy")));
     }
+    private void openDeletionRequest() {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+            "https://ktechclappia-sketch.github.io/Private-chate/privacy-chat-info/#account-deletion")));
+    }
     private void showTrialOption(JSONObject access) {
         if (access.optBoolean("active") || access.optBoolean("admin")
             || !access.optBoolean("enabled",true) || !access.isNull("start")) return;
@@ -1504,6 +1508,7 @@ public class MainActivity extends Activity {
             label(a.optBoolean("active") ? "Subscription active" : "Subscription inactive");
             showTrialOption(a);
             button("Refresh access",this::home);
+            button("Request account deletion",this::openDeletionRequest);
             button("Sign out",this::logout);
             return;
         }
@@ -1633,6 +1638,7 @@ public class MainActivity extends Activity {
         label("Subscription start: "+displayValue(a,"start"));label("Subscription end: "+displayValue(a,"end"));
         label("Latest payment: "+displayValue(a,"payment"));
         button("Subscription / renew",()->subscription(a));button("Support / help",this::support);
+        button("Request account deletion",this::openDeletionRequest);
         label("Payment history");
         JSONArray payments=data.optJSONArray("payments");
         if(payments==null)label("Payment history unavailable: "+data.optString("payments_error","Please refresh."));

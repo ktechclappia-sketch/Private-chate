@@ -18,10 +18,6 @@ function fromHex(value: string): Uint8Array | null {
   return result;
 }
 async function validSignature(raw: Uint8Array, signatureHex: string, secret: string) {
-  const mode = Deno.env.get("RAZORPAY_MODE") || "live";
-  if (!["live", "test"].includes(mode) || !keyId.startsWith(`rzp_${mode}_`)) {
-    return json({ error: "payment_gateway_mode_mismatch" }, 503);
-  }
   const signature = fromHex(signatureHex);
   if (!signature) return false;
   const key = await crypto.subtle.importKey(
