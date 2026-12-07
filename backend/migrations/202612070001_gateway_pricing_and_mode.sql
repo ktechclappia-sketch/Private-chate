@@ -1,5 +1,9 @@
 begin;
 
+alter table public.privacy_payments
+  drop constraint if exists privacy_payments_amount_paise_check,
+  add constraint privacy_payments_positive_amount check (amount_paise between 100 and 10000000);
+
 alter table public.privacy_gateway_orders
   add column gateway_mode text check (gateway_mode in ('test','live')),
   drop constraint if exists privacy_gateway_orders_amount_paise_check,

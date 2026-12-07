@@ -242,7 +242,10 @@ public class MainActivity extends Activity {
         portrait("Welcome", 184);
         EditText email=field("Email",33),password=field("Account password",129);
         dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
-        if (!isAdminApp()) button("Create account", () -> authenticate(email,password,true));
+        if (!isAdminApp()) {
+            button("Create account", () -> authenticate(email,password,true));
+            button("Privacy policy",this::openPrivacyPolicy);
+        }
     }
     private boolean isPlayUserBuild() { return "com.privacychat.app".equals(getPackageName()); }
     private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
@@ -1481,11 +1484,25 @@ public class MainActivity extends Activity {
     private static String price(long paise){
         return "₹"+(paise%100==0?String.valueOf(paise/100):String.format(Locale.US,"%.2f",paise/100.0));
     }
+    private void openPrivacyPolicy() {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+            "https://ktechclappia-sketch.github.io/Private-chate/privacy-chat-info/#privacy")));
+    }
+    private void showTrialOption(JSONObject access) {
+        if (access.optBoolean("active") || access.optBoolean("admin")
+            || !access.optBoolean("enabled",true) || !access.isNull("start")) return;
+        button("Start 2-day free trial",()->task(
+            ()->CloudPurchase.request("/rest/v1/rpc/privacy_claim_trial",token(),new JSONObject()),result->{
+                if ("true".equals(result)) home();
+                else status.setText("A free trial is unavailable for this account.");
+            }));
+    }
     private void subscription(JSONObject a){
         if (isPlayUserBuild()) {
             page("Privacy Chat subscription");
             label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
             label(a.optBoolean("active") ? "Subscription active" : "Subscription inactive");
+            showTrialOption(a);
             button("Refresh access",this::home);
             button("Sign out",this::logout);
             return;
@@ -1512,6 +1529,7 @@ public class MainActivity extends Activity {
             label((offer.isEmpty()?"Offer":offer)+" · Save "+price(discount));
             label("You pay: "+price(finalPrice)+" per month");
         }else label("You pay: "+price(finalPrice)+" per month");
+        showTrialOption(a);
         label("UPI ID: "+CloudConfig.UPI_ID);
         if (a.optBoolean("admin")) {
             button("Manage price & offer",this::adminPricing);
