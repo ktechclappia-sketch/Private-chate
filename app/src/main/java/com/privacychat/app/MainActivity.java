@@ -244,6 +244,7 @@ public class MainActivity extends Activity {
         dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
         if (!isAdminApp()) button("Create account", () -> authenticate(email,password,true));
     }
+    private boolean isPlayUserBuild() { return "com.privacychat.app".equals(getPackageName()); }
     private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
     private void authenticate(EditText email,EditText password,boolean signup){
         String address = email.getText().toString().trim();
@@ -817,6 +818,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 dashboardButton(root, "Backup chats & photos", false, this::confirmBackup);
+                if (isPlayUserBuild()) return;
                 dashboardSection("Subscription");
                 dashboardButton(root, "Subscription / payment request", false, () -> subscription(access));
                 task(this::paymentRequests, response -> {
@@ -1480,6 +1482,14 @@ public class MainActivity extends Activity {
         return "₹"+(paise%100==0?String.valueOf(paise/100):String.format(Locale.US,"%.2f",paise/100.0));
     }
     private void subscription(JSONObject a){
+        if (isPlayUserBuild()) {
+            page("Privacy Chat subscription");
+            label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
+            label(a.optBoolean("active") ? "Subscription active" : "Subscription inactive");
+            button("Refresh access",this::home);
+            button("Sign out",this::logout);
+            return;
+        }
         page("Privacy Chat subscription");label("Loading current price and payment requests…");
         task(()->{
             JSONObject data=new JSONObject();
@@ -1513,6 +1523,14 @@ public class MainActivity extends Activity {
                 if("requested".equalsIgnoreCase(state)||"rejected".equalsIgnoreCase(state)||"pending".equalsIgnoreCase(state)){
                     open=candidate;break;
                 }
+            }
+            if(open==null || !"pending".equalsIgnoreCase(open.optString("status"))){
+                button("Secure checkout",()->{
+                    if(!online()){status.setText("Connect to the internet to open checkout.");return;}
+                    task(this::paymentCheckoutUrl,value->{
+                        startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse((String)value)));
+                    });
+                });
             }
             if(open==null){
                 button("Create UPI payment request",()->{

@@ -51,9 +51,14 @@ Deno.serve(async (req) => {
   const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET") || "";
   if (!base || !key || !keyId || !keySecret) return json({ error: "payment_gateway_not_configured" }, 503);
 
+  const mode = Deno.env.get("RAZORPAY_MODE") || "live";
+  if (!["live", "test"].includes(mode) || !keyId.startsWith(`rzp_${mode}_`)) {
+    return json({ error: "payment_gateway_mode_mismatch" }, 503);
+  }
+
   let order: any;
   try {
-    order = await rpc("privacy_create_gateway_order", { p_user_id: userId }, key, base);
+    order = await rpc("privacy_create_gateway_order", { p_user_id: userId, p_mode: mode }, key, base);
   } catch (e) {
     const message = String(e);
     if (message.includes("manual payment proof")) return json({ error: "manual_payment_pending" }, 409);
@@ -63,11 +68,11 @@ Deno.serve(async (req) => {
   }
 
   if (order?.checkout_url) {
-    return json({ order_id: order.id, checkout_url: order.checkout_url, reused: true });
+    return json({ order_id: order.id, checkout_url: order.checkout_url, mode, reused: true });
   }
 
   const orderId = order?.id;
-  if (!uuidRe.test(orderId || "")) return json({ error: "could_not_start_payment" }, 500);
+  if (!uuidRe.test(orderId || "") || !Number.isSafeInteger(order?.amount_paise) || order.amount_paise < 100) return json({ error: "could_not_start_payment" }, 500);
 
   try {
     const basic = btoa(`${keyId}:${keySecret}`);
@@ -75,7 +80,7 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        amount: 10000,
+        amount: order.amount_paise,
         currency: "INR",
         accept_partial: false,
         upi_link: false, // Standard hosted checkout keeps UPI, including Google Pay, alongside other payment methods.
@@ -90,6 +95,7 @@ Deno.serve(async (req) => {
     });
     const link = await response.json();
     if (!response.ok || !/^plink_[A-Za-z0-9]+$/.test(link.id || "") || !/^https:\/\/rzp\.io\//.test(link.short_url || "")) {
+      console.warn("Razorpay link creation failed", { status: response.status, code: link?.error?.code });
       await rpc("privacy_fail_gateway_order", { p_order_id: orderId }, key, base).catch(() => {});
       return json({ error: "gateway_link_creation_failed" }, 502);
     }
@@ -99,7 +105,7 @@ Deno.serve(async (req) => {
       p_link_id: link.id,
       p_checkout_url: link.short_url,
     }, key, base);
-    return json({ order_id: orderId, checkout_url: link.short_url, reused: false });
+    return json({ order_id: orderId, checkout_url: link.short_url, mode, reused: false });
   } catch {
     await rpc("privacy_fail_gateway_order", { p_order_id: orderId }, key, base).catch(() => {});
     return json({ error: "could_not_start_payment" }, 502);

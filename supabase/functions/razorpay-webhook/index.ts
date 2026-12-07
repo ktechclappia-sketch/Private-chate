@@ -18,6 +18,10 @@ function fromHex(value: string): Uint8Array | null {
   return result;
 }
 async function validSignature(raw: Uint8Array, signatureHex: string, secret: string) {
+  const mode = Deno.env.get("RAZORPAY_MODE") || "live";
+  if (!["live", "test"].includes(mode) || !keyId.startsWith(`rzp_${mode}_`)) {
+    return json({ error: "payment_gateway_mode_mismatch" }, 503);
+  }
   const signature = fromHex(signatureHex);
   if (!signature) return false;
   const key = await crypto.subtle.importKey(
@@ -46,6 +50,10 @@ Deno.serve(async (req) => {
     return json({ error: "webhook_not_configured" }, 503);
   }
 
+  const mode = Deno.env.get("RAZORPAY_MODE") || "live";
+  if (!["live", "test"].includes(mode) || !keyId.startsWith(`rzp_${mode}_`)) {
+    return json({ error: "payment_gateway_mode_mismatch" }, 503);
+  }
   const signature = req.headers.get("x-razorpay-signature") || "";
   const raw = new Uint8Array(await req.arrayBuffer());
   if (!await validSignature(raw, signature, webhookSecret)) return json({ error: "invalid_signature" }, 401);
@@ -53,7 +61,7 @@ Deno.serve(async (req) => {
   let event: any;
   try { event = JSON.parse(new TextDecoder().decode(raw)); }
   catch { return json({ error: "invalid_json" }, 400); }
-  if (event.event !== "payment_link.paid") return json({ received: true, ignored: true });
+  if (event?.event !== "payment_link.paid") return json({ received: true, ignored: true });
 
   const eventLink = event?.payload?.payment_link?.entity;
   const linkId = eventLink?.id;
@@ -71,11 +79,11 @@ Deno.serve(async (req) => {
     const link = await fetched.json();
     if (!fetched.ok) throw new Error("gateway_fetch_failed");
     if (link.id !== linkId || link.reference_id !== orderId || link.status !== "paid" ||
-        link.amount !== 10000 || link.amount_paid !== 10000 || link.currency !== "INR") {
+        !Number.isSafeInteger(link.amount) || link.amount < 100 || link.amount_paid !== link.amount || link.currency !== "INR") {
       return json({ error: "payment_not_fully_verified" }, 400);
     }
     const captured = Array.isArray(link.payments)
-      ? link.payments.find((p: any) => p.status === "captured" && p.amount === 10000)
+      ? link.payments.find((p: any) => p.status === "captured" && p.amount === link.amount)
       : null;
     const paymentId = captured?.payment_id;
     if (!/^pay_[A-Za-z0-9]+$/.test(paymentId || "")) throw new Error("captured_payment_missing");
@@ -86,6 +94,7 @@ Deno.serve(async (req) => {
       p_gateway_payment_id: paymentId,
       p_amount_paise: link.amount_paid,
       p_currency: link.currency,
+      p_mode: mode,
     });
     return json({ received: true, result });
   } catch {
