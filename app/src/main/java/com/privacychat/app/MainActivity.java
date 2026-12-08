@@ -238,15 +238,132 @@ public class MainActivity extends Activity {
     private static JSONObject args(Object... pairs)throws JSONException{JSONObject o=new JSONObject();for(int i=0;i<pairs.length;i+=2)o.put((String)pairs[i],pairs[i+1]);return o;}
     private String uid(){return session.optJSONObject("user").optString("id");}
     private void login(){
-        owner=false;unlocked=false;page("private chate");
+        owner=false;unlocked=false;
+        if (!isAdminApp()) {
+            userEntry(null);
+            return;
+        }
+        page("private chate");
         portrait("Welcome", 184);
         EditText email=field("Email",33),password=field("Account password",129);
         dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
-        if (!isAdminApp()) {
-            button("Create account", () -> authenticate(email,password,true));
-            button("Privacy policy",this::openPrivacyPolicy);
-        }
     }
+
+    private void lightEntryPage() {
+        page("private chate");
+        root.removeViewAt(0);
+        pageScroll.setBackgroundColor(0xfffff1f7);
+        status.setTextColor(0xff792349);
+    }
+
+    private EditText lightEntryField(EditText input) {
+        input.setTextColor(0xff391629);
+        input.setHintTextColor(0xff78435e);
+        input.setBackground(panel(0xfffffafd, 0xffce8eac, 8));
+        return input;
+    }
+
+    private void userEntry(SecretStore secrets) {
+        lightEntryPage();
+        root.removeView(status);
+        LinearLayout header = dashboardRow();
+        header.setGravity(Gravity.END);
+        Button newUser = new Button(this);
+        newUser.setText("New User");
+        newUser.setAllCaps(false);
+        newUser.setTextColor(0xff63183b);
+        newUser.setBackground(panel(0xfffbe0ee, 0xffcc8ba9, 8));
+        header.addView(newUser, new LinearLayout.LayoutParams(dp(104), dp(48)));
+        newUser.setOnClickListener(v -> {
+            if (secrets == null) {
+                userAccountForm("", true);
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setMessage("Sign out of this account to create a new one?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Sign out", (dialog, choice) -> {
+                        logout();
+                        userAccountForm("", true);
+                    }).show();
+        });
+        portrait("Privacy Chat", 184);
+        View cover = root.getChildAt(root.getChildCount() - 1);
+        LinearLayout.LayoutParams coverLayout = (LinearLayout.LayoutParams) cover.getLayoutParams();
+        coverLayout.weight = 1;
+        cover.setLayoutParams(coverLayout);
+        EditText username = lightEntryField(field("User name", 33));
+        EditText first = lightEntryField(pinField("4-digit password"));
+        EditText second = lightEntryField(pinField("4-digit password (second field)"));
+        root.addView(status);
+        if (secrets == null) {
+            first.setEnabled(false);
+            second.setEnabled(false);
+            status.setText("Sign in once to set up the PINs on this phone.");
+            dashboardButton(root, "Sign in", true,
+                    () -> userAccountForm(username.getText().toString().trim(), false));
+            return;
+        }
+        username.setText(session.optJSONObject("user").optString("email"));
+        username.setFocusable(false);
+        username.setCursorVisible(false);
+        dashboardButton(root, "Unlock", true, () -> unlockFromEntry(secrets, first, second));
+        dashboardButton(root, "Sign out", true, this::logout);
+    }
+
+    private void userAccountForm(String address, boolean signup) {
+        lightEntryPage();
+        status.setText(signup ? "Create account" : "Account sign-in");
+        EditText email = lightEntryField(field("Email", 33));
+        email.setText(address);
+        EditText password = lightEntryField(field("Account password", 129));
+        dashboardButton(root, signup ? "Create account" : "Sign in", true,
+                () -> authenticate(email, password, signup));
+        dashboardButton(root, "Back", true, this::login);
+        dashboardButton(root, "Privacy policy", true, this::openPrivacyPolicy);
+    }
+
+    private void unlockFromEntry(SecretStore secrets, EditText first, EditText second) {
+        boolean enteredFirst = first.length() > 0;
+        boolean enteredSecond = second.length() > 0;
+        if (enteredFirst == enteredSecond) {
+            status.setText("Enter one 4-digit password.");
+            return;
+        }
+        EditText selected = enteredFirst ? first : second;
+        if (selected.length() != 4) {
+            status.setText("Enter exactly four digits.");
+            return;
+        }
+        unlockWithField(secrets, selected);
+    }
+
+    private void unlockWithField(SecretStore secrets, EditText input) {
+        if (secrets.retryDelay() > 0) {
+            status.setText("Try again in 30 seconds.");
+            return;
+        }
+        char[] pin = input.getText().toString().toCharArray();
+        input.setText("");
+        task(() -> secrets.unlock(pin), result -> {
+            int mode = (Integer) result;
+            if (mode == 0) {
+                status.setText("Incorrect password");
+            } else if (mode == 1 && !secrets.usesPins()) {
+                setupPins(secrets, true);
+            } else {
+                owner = mode == 1;
+                unlocked = true;
+                armTimer();
+                if (owner) home();
+                else {
+                    clearAttachments();
+                    localChatHome();
+                }
+            }
+        });
+    }
+
     private boolean isPlayUserBuild() { return "com.privacychat.app".equals(getPackageName()); }
     private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
     private void authenticate(EditText email,EditText password,boolean signup){
@@ -343,18 +460,15 @@ public class MainActivity extends Activity {
         if(!secrets.configured()){
             setupPins(secrets, false);
             return;
-        }else{
-            page("private chate");
-            portrait("Unlock chats", 184);
-            EditText p = secrets.usesPins() ? pinField("Secret PIN") : field("Secret password",129);
-            dashboardButton(root, "Unlock", true, () -> {
-                if(secrets.retryDelay()>0){status.setText("Try again in 30 seconds.");return;}
-                char[] x=p.getText().toString().toCharArray();p.setText("");
-                task(()->secrets.unlock(x),v->{int mode=(Integer)v;if(mode==0){status.setText("Incorrect password");return;}
-                    if (mode == 1 && !secrets.usesPins()) {setupPins(secrets, true);}
-                    else if(mode==1){owner=true;unlocked=true;armTimer();home();}else{owner=false;unlocked=true;armTimer();clearAttachments();localChatHome();}});
-            });
         }
+        if (!isAdminApp() && secrets.usesPins()) {
+            userEntry(secrets);
+            return;
+        }
+        page("private chate");
+        portrait("Unlock chats", 184);
+        EditText input = secrets.usesPins() ? pinField("Secret PIN") : field("Secret password", 129);
+        dashboardButton(root, "Unlock", true, () -> unlockWithField(secrets, input));
         button("Sign out",this::logout);
     }
     private void localChatHome() {

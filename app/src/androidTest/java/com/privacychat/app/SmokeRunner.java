@@ -111,14 +111,14 @@ public class SmokeRunner extends Instrumentation {
         });
     }
     private void unlock(Activity a,String password){
-        waitFor(a,"Unlock",30000);fill(a,"Secret PIN",password);click(a,"Unlock");
+        waitFor(a,"Unlock",30000);fill(a,"4-digit password",password);click(a,"Unlock");
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try {
             Context app=getTargetContext();String id=UUID.randomUUID().toString();
             SessionVault vault=new SessionVault(app);vault.clear();
-            Activity login=launch();waitFor(login,"Sign in",30000);
+            Activity login=launch();waitFor(login,"New User",30000);click(login,"Sign in");
             fill(login,"Email","fixture@example.invalid");
             fill(login,"Account password","fixture-password");
             click(login,"Sign in");
@@ -153,7 +153,7 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Set your two PINs") && !visible(a,"Sign in"),
                     "Session and one-time password setup survive relaunch");
             unlock(a,"1111");waitFor(a,"Incorrect password",30000);
-            unlock(a,"9876");
+            fill(a,"4-digit password (second field)","9876");click(a,"Unlock");
             click(a,"Weekend plans\nShall we meet on Sunday?");
             fill(a,"Message","Local reply");
             click(a,"Send");
