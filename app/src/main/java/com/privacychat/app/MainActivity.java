@@ -1133,7 +1133,7 @@ public class MainActivity extends Activity {
     private void confirmBackup() {
         new AlertDialog.Builder(this)
                 .setTitle("Back up private chats")
-                .setMessage("This ZIP contains your accessible chats and shared photos. It is not password-protected. Save it somewhere private before the daily chat cleanup.")
+                .setMessage("This ZIP contains your accessible chats and shared photos. It is not password-protected. Save it somewhere private; it stays on your device until you delete it.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Choose location", (dialog, which) -> {
                     String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
