@@ -211,7 +211,7 @@ final class OfflineStore extends SQLiteOpenHelper {
         v.put("client_id",client);v.put("user_id",user);v.put("room_id",room);
         v.put("payload",encrypt(payload.toString()));v.put("created_at",now);
         getWritableDatabase().insertWithOnConflict("outbox",null,v,SQLiteDatabase.CONFLICT_REPLACE);
-        saveMessages(user,room,new JSONArray().put(local));
+        saveMessages(user,room,new JSONArray().put(local),null);
         String photo = payload.optString("photo", "");
         if (!photo.isEmpty()) savePhoto(user, room, Long.toString(-now), photo);
     }
