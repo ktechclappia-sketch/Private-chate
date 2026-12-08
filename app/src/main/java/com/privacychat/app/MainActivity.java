@@ -555,7 +555,10 @@ public class MainActivity extends Activity {
         } else if ("rooms".equals(op) && value instanceof JSONArray) {
             offlineStore.saveRooms(user, (JSONArray) value);
         } else if ("messages".equals(op) && value instanceof JSONArray) {
-            offlineStore.saveMessages(user, input.optString("room"), (JSONArray) value);
+            Long before = input.isNull("before") ? null : input.optLong("before");
+            offlineStore.saveMessages(user, input.optString("room"), (JSONArray) value, before);
+        } else if ("delete_for_me".equals(op) || "delete_for_everyone".equals(op)) {
+            offlineStore.deleteCachedMessage(user, input.optString("room"), input.optString("id"));
         } else if ("photo".equals(op) && value instanceof String) {
             offlineStore.savePhoto(user, input.optString("room"), input.optString("id"), (String) value);
         } else if ("send".equals(op)) {
