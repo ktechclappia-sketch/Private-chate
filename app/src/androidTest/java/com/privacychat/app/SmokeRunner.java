@@ -23,7 +23,6 @@ public class SmokeRunner extends Instrumentation {
     public static class FixtureActivity extends MainActivity {
         static volatile boolean active, enabled, tester, admin;
         static volatile String message;
-        static volatile Intent checkout;
         @Override protected JSONObject authenticateAccount(String email, String password, boolean signup)
                 throws Exception {
             return new JSONObject().put("access_token", "fixture-access")
@@ -56,11 +55,12 @@ public class SmokeRunner extends Instrumentation {
                 .put("status", "requested")
                 .put("reason", "Synthetic renewal request"));
         }
-        @Override protected String paymentCheckoutUrl() {
-            return "https://checkout.example.invalid/pay";
+        @Override protected JSONObject paymentPricing() throws Exception {
+            return new JSONObject().put("monthly_amount_paise",10000)
+                .put("discount_paise",0).put("final_amount_paise",10000).put("offer_title","");
         }
         @Override public void startActivity(Intent intent) {
-            checkout = intent;
+            // Ignore external UPI app launches during the isolated UI smoke test.
         }
     }
 
@@ -111,14 +111,14 @@ public class SmokeRunner extends Instrumentation {
         });
     }
     private void unlock(Activity a,String password){
-        waitFor(a,"Unlock",30000);fill(a,"Secret PIN",password);click(a,"Unlock");
+        waitFor(a,"Unlock",30000);fill(a,"4-digit password",password);click(a,"Unlock");
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try {
             Context app=getTargetContext();String id=UUID.randomUUID().toString();
             SessionVault vault=new SessionVault(app);vault.clear();
-            Activity login=launch();waitFor(login,"Sign in",30000);
+            Activity login=launch();waitFor(login,"New User",30000);click(login,"Sign in");
             fill(login,"Email","fixture@example.invalid");
             fill(login,"Account password","fixture-password");
             click(login,"Sign in");
@@ -153,6 +153,7 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Set your two PINs") && !visible(a,"Sign in"),
                     "Session and one-time password setup survive relaunch");
             unlock(a,"1111");waitFor(a,"Incorrect password",30000);
+            check(!visible(a,"4-digit password (second field)"),"Entry shows one PIN field");
             unlock(a,"9876");
             click(a,"Weekend plans\nShall we meet on Sunday?");
             fill(a,"Message","Local reply");
@@ -163,7 +164,7 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Test group\nGroup chat"),"Second PIN must not reveal private chats");
             click(a,"Lock");
             FixtureActivity.enabled=true;FixtureActivity.active=true;FixtureActivity.tester=true;
-            unlock(a,"0123");waitFor(a,"Active",30000);
+            unlock(a,"0123");waitFor(a,"●  Account active",30000);
             check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
@@ -175,24 +176,20 @@ public class SmokeRunner extends Instrumentation {
             // The server fixture changes while the member view is still open; no tap/refresh.
             FixtureActivity.enabled=false;FixtureActivity.active=false;
             waitFor(a,"Account deactivated",35000);
-            check(!visible(a,"Pay ₹100 securely with UPI"),"Disabled account cannot purchase");
+            check(!visible(a,"Create UPI payment request"),"Disabled account cannot request payment");
             FixtureActivity.enabled=true;FixtureActivity.tester=false;
-            click(a,"Refresh access");waitFor(a,"Pay ₹100 securely with UPI",30000);click(a,"Pay ₹100 securely with UPI");
-            waitFor(a,"Complete payment on the secure page. The app will reopen and check activation automatically.",30000);
-            check(FixtureActivity.checkout!=null,"Hosted checkout opens");
-            check("https".equals(FixtureActivity.checkout.getData().getScheme()),"Hosted checkout uses HTTPS");
-            check("checkout.example.invalid".equals(FixtureActivity.checkout.getData().getHost()),"Hosted checkout destination");
-            waitFor(a,"Reason: Synthetic renewal request",30000);
-            // Current checkout flow uses the hosted gateway. A previously rejected/manual
-            // proof is not resubmitted from this screen; admin review remains a separate path.
-            FixtureActivity.admin=true;FixtureActivity.active=true;click(a,"Refresh access");
-            click(a,"Review UPI payments");waitFor(a,"No pending payments",30000);
-            runOnMainSync(()->{callActivityOnPause(a);callActivityOnResume(a);});
-            waitFor(a,"No pending payments",30000);check(!visible(a,"Unlock"),"Temporary pause keeps session unlocked");
-            runOnMainSync(a::onBackPressed);waitFor(a,"Review UPI payments",30000);
-            runOnMainSync(a::onBackPressed);waitFor(a,"Unlock",30000);
-            unlock(a,"0123");waitFor(a,"Review UPI payments",30000);
-            click(a,"Lock");waitFor(a,"Unlock",30000);click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
+            click(a,"Refresh access");
+            waitFor(a,"Pay the exact amount above to this UPI ID, then submit the UTR and screenshot.",30000);
+            waitFor(a,"Note: Synthetic renewal request",30000);
+            check(visible(a,"Open UPI app · ₹100"),"Subscription amount is shown before opening UPI");
+            check(visible(a,"UPI UTR / transaction reference"),"Payment reference field is available");
+            check(visible(a,"Attach payment screenshot"),"Payment proof is requested");
+            check(visible(a,"Submit payment for Admin approval"),"Payment proof has an explicit Admin review step");
+            check(!visible(a,"Review UPI payments"),"User app does not expose Admin payment review");
+            FixtureActivity.active=true;click(a,"Refresh access");waitFor(a,"Conversations",30000);
+            click(a,"Lock");waitFor(a,"Unlock",30000);unlock(a,"0123");waitFor(a,"Conversations",30000);
+            click(a,"Lock");waitFor(a,"Unlock",30000);click(a,"Sign out");
+            waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
             finishAndWait(a);
             result.putString("result","PRIVACY_SMOKE_OK");finish(Activity.RESULT_OK,result);
         } catch(Throwable e){android.util.Log.e("PrivacyChatQA","Instrumentation failure",e);result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}

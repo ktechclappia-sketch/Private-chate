@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-adb install app/build/outputs/apk/debug/app-debug.apk
-adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb install app/build/outputs/apk/user/debug/app-user-debug.apk
+adb install -t app/build/outputs/apk/androidTest/user/debug/app-user-debug-androidTest.apk
 set +e
 adb shell am instrument -w com.privacychat.app.test.test/com.privacychat.app.SmokeRunner 2>&1 | tee smoke.log
 instrument_status=${PIPESTATUS[0]}
