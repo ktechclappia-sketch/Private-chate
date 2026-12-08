@@ -8,6 +8,7 @@ create table if not exists privacy_chat.rooms(id uuid primary key default gen_ra
 create table if not exists privacy_chat.members(room_id uuid references privacy_chat.rooms on delete cascade, person uuid references privacy_chat.people, accepted boolean not null default false, primary key(room_id,person));
 create table if not exists privacy_chat.messages(id bigint generated always as identity primary key, room_id uuid not null references privacy_chat.rooms on delete cascade, sender uuid not null references privacy_chat.people, body text not null, photo text, sent_at timestamptz not null default now());
 create index if not exists privacy_chat_message_thread on privacy_chat.messages(room_id,id desc);
+create table if not exists privacy_chat.message_hidden(message_id bigint not null references privacy_chat.messages(id) on delete cascade, person uuid not null references privacy_chat.people(id) on delete cascade, hidden_at timestamptz not null default now(), primary key(message_id,person));
 revoke all on all tables in schema privacy_chat from public,anon,authenticated;
 
 create or replace function privacy_chat.handle(op text, args jsonb) returns jsonb
@@ -74,9 +75,18 @@ begin
  if room.kind='personal' and exists(select 1 from privacy_chat.members where room_id=r and not accepted) then raise exception 'Awaiting acceptance'; end if;
  if length(coalesce(args->>'body',''))>4000 or length(coalesce(args->>'photo',''))>500000 or (trim(coalesce(args->>'body',''))='' and coalesce(args->>'photo','')='') then raise exception 'Invalid message'; end if;
  insert into privacy_chat.messages(room_id,sender,body,photo) values(r,me,coalesce(args->>'body',''),args->>'photo');
+ elsif op='delete_for_me' then
+ if not exists(select 1 from privacy_chat.messages where room_id=r and id=(args->>'id')::bigint) then raise exception 'Message not found'; end if;
+ insert into privacy_chat.message_hidden(message_id,person) values((args->>'id')::bigint,me) on conflict do nothing;
+ result := jsonb_build_object('deleted',true);
+ elsif op='delete_for_everyone' then
+ delete from privacy_chat.messages where room_id=r and id=(args->>'id')::bigint and sender=me;
+ if not found then raise exception 'You can delete only your own messages'; end if;
+ result := jsonb_build_object('deleted',true);
  elsif op='messages' then
- select jsonb_agg(to_jsonb(t) order by t.id) into result from (select m.id,u.email,m.body,m.photo is not null as photo,m.sent_at from privacy_chat.messages m join auth.users u on m.sender=u.id where m.room_id=r and m.id<coalesce((args->>'before')::bigint,9223372036854775807) order by m.id desc limit 40)t;
- elsif op='photo' then select to_jsonb(photo) into strict result from privacy_chat.messages where room_id=r and id=(args->>'id')::bigint;
+ select jsonb_agg(to_jsonb(t) order by t.id) into result from (select m.id,u.email,m.body,m.photo is not null as photo,m.sent_at from privacy_chat.messages m join auth.users u on m.sender=u.id where m.room_id=r and m.id<coalesce((args->>'before')::bigint,9223372036854775807) and not exists(select 1 from privacy_chat.message_hidden h where h.message_id=m.id and h.person=me) order by m.id desc limit 40)t;
+ elsif op='photo' then
+ select to_jsonb(photo) into strict result from privacy_chat.messages m where m.room_id=r and m.id=(args->>'id')::bigint and not exists(select 1 from privacy_chat.message_hidden h where h.message_id=m.id and h.person=me);
  else raise exception 'Action unavailable'; end if;
  end if;
  return coalesce(result,'[]'::jsonb);
