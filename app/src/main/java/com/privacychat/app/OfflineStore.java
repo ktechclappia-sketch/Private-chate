@@ -115,30 +115,58 @@ final class OfflineStore extends SQLiteOpenHelper {
     boolean hasFreshActiveAccess(String user) {
         try { cachedAccess(user); return true; } catch(Exception ignored) { return false; }
     }
-    void applyDailyRetention(String user) throws Exception {
-        String today=LocalDate.now(ZoneId.of("Asia/Kolkata")).toString();
-        String previous=get(user,"meta","","retention_day");
-        if (!today.equals(previous)) {
-            getWritableDatabase().delete("cache","user_id=? AND kind IN ('messages','photo')",new String[]{user});
-            put(user,"meta","","retention_day",today);
-        }
-    }
     void saveRooms(String user,JSONArray rooms) throws Exception { put(user,"rooms","","all",rooms.toString()); }
     JSONArray cachedRooms(String user) throws Exception {
         String raw=get(user,"rooms","","all");
         if(raw==null) throw new IOException("No conversations are saved for offline use yet.");
         return new JSONArray(raw);
     }
-    void saveMessages(String user,String room,JSONArray incoming) throws Exception {
+    void saveMessages(String user,String room,JSONArray incoming,Long before) throws Exception {
         JSONArray prior;
         String raw=get(user,"messages",room,"all");
         prior=raw==null?new JSONArray():new JSONArray(raw);
         LinkedHashMap<String,JSONObject> merged=new LinkedHashMap<>();
-        for(int i=0;i<prior.length();i++){JSONObject m=prior.getJSONObject(i);merged.put(messageKey(m),m);}
-        for(int i=0;i<incoming.length();i++){JSONObject m=incoming.getJSONObject(i);merged.put(messageKey(m),m);}
+        java.util.HashSet<String> incomingKeys=new java.util.HashSet<>();
+        long oldest=Long.MAX_VALUE;
+        for(int i=0;i<incoming.length();i++){
+            JSONObject m=incoming.getJSONObject(i);
+            merged.put(messageKey(m),m);
+            incomingKeys.add(messageKey(m));
+            long id=m.optLong("id");
+            if(id>0&&id<oldest)oldest=id;
+        }
+        java.util.ArrayList<String> removedPhotoIds=new java.util.ArrayList<>();
+        if(before==null){
+            for(int i=0;i<prior.length();i++){
+                JSONObject m=prior.getJSONObject(i);
+                long id=m.optLong("id");
+                boolean pending=m.optBoolean("offline_pending")||id<=0;
+                boolean keep=pending || (incoming.length()>=40 && id>0 && id<oldest);
+                if(keep)merged.put(messageKey(m),m);
+                else if(id>0&&!incomingKeys.contains(messageKey(m)))removedPhotoIds.add(Long.toString(id));
+            }
+        } else {
+            for(int i=0;i<prior.length();i++){
+                JSONObject m=prior.getJSONObject(i);
+                if(!merged.containsKey(messageKey(m)))merged.put(messageKey(m),m);
+            }
+        }
         JSONArray out=new JSONArray();
         for(Map.Entry<String,JSONObject> entry:merged.entrySet()) out.put(entry.getValue());
         put(user,"messages",room,"all",out.toString());
+        for(String id:removedPhotoIds)getWritableDatabase().delete("cache","user_id=? AND kind='photo' AND room_id=? AND item_key=?",new String[]{user,room,id});
+    }
+    void deleteCachedMessage(String user,String room,String id) throws Exception {
+        String raw=get(user,"messages",room,"all");
+        if(raw!=null){
+            JSONArray prior=new JSONArray(raw), out=new JSONArray();
+            for(int i=0;i<prior.length();i++){
+                JSONObject m=prior.getJSONObject(i);
+                if(!id.equals(m.optString("id")))out.put(m);
+            }
+            put(user,"messages",room,"all",out.toString());
+        }
+        getWritableDatabase().delete("cache","user_id=? AND kind='photo' AND room_id=? AND item_key=?",new String[]{user,room,id});
     }
     JSONArray cachedMessages(String user,String room,Long before) throws Exception {
         String raw=get(user,"messages",room,"all");
