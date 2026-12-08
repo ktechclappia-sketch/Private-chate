@@ -293,12 +293,10 @@ public class MainActivity extends Activity {
         coverLayout.weight = 1;
         cover.setLayoutParams(coverLayout);
         EditText username = lightEntryField(field("User name", 33));
-        EditText first = lightEntryField(pinField("4-digit password"));
-        EditText second = lightEntryField(pinField("4-digit password (second field)"));
+        EditText pin = lightEntryField(pinField("4-digit password"));
         root.addView(status);
         if (secrets == null) {
-            first.setEnabled(false);
-            second.setEnabled(false);
+            pin.setEnabled(false);
             status.setText("Sign in once to set up the PINs on this phone.");
             dashboardButton(root, "Sign in", true,
                     () -> userAccountForm(username.getText().toString().trim(), false));
@@ -307,7 +305,13 @@ public class MainActivity extends Activity {
         username.setText(session.optJSONObject("user").optString("email"));
         username.setFocusable(false);
         username.setCursorVisible(false);
-        dashboardButton(root, "Unlock", true, () -> unlockFromEntry(secrets, first, second));
+        dashboardButton(root, "Unlock", true, () -> {
+            if (pin.length() != 4) {
+                status.setText("Enter exactly four digits.");
+                return;
+            }
+            unlockWithField(secrets, pin);
+        });
         dashboardButton(root, "Sign out", true, this::logout);
     }
 
@@ -321,21 +325,6 @@ public class MainActivity extends Activity {
                 () -> authenticate(email, password, signup));
         dashboardButton(root, "Back", true, this::login);
         dashboardButton(root, "Privacy policy", true, this::openPrivacyPolicy);
-    }
-
-    private void unlockFromEntry(SecretStore secrets, EditText first, EditText second) {
-        boolean enteredFirst = first.length() > 0;
-        boolean enteredSecond = second.length() > 0;
-        if (enteredFirst == enteredSecond) {
-            status.setText("Enter one 4-digit password.");
-            return;
-        }
-        EditText selected = enteredFirst ? first : second;
-        if (selected.length() != 4) {
-            status.setText("Enter exactly four digits.");
-            return;
-        }
-        unlockWithField(secrets, selected);
     }
 
     private void unlockWithField(SecretStore secrets, EditText input) {

@@ -153,7 +153,8 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Set your two PINs") && !visible(a,"Sign in"),
                     "Session and one-time password setup survive relaunch");
             unlock(a,"1111");waitFor(a,"Incorrect password",30000);
-            fill(a,"4-digit password (second field)","9876");click(a,"Unlock");
+            check(!visible(a,"4-digit password (second field)"),"Entry shows one PIN field");
+            unlock(a,"9876");
             click(a,"Weekend plans\nShall we meet on Sunday?");
             fill(a,"Message","Local reply");
             click(a,"Send");
