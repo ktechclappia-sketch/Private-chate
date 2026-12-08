@@ -9,7 +9,7 @@ on:
       - ".github/workflows/android-artifacts.yml"
       - ".github/scripts/android-smoke.sh"
   push:
-    branches: [privacy-chat-full-development]
+    branches: [privacy-chat-full-development, codex/privacy-chat-lightpink-hero-0-4-4]
     paths:
       - "app/**"
       - "*.gradle"
