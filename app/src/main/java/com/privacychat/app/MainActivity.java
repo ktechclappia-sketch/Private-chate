@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     private LinearLayout messageList;
     private ScrollView pageScroll;
     private long newestMessage;
+    private final java.util.Set<Long> renderedMessageIds = new java.util.HashSet<>();
     private int unlockGeneration;
     private final Runnable messagePoll = this::pollMessages;
     private final Runnable presencePoll = this::pollPresence;
@@ -530,7 +531,6 @@ public class MainActivity extends Activity {
     protected Object rpc(String op,JSONObject input)throws Exception{
         String user = uid();
         if (!online()) {
-            offlineStore.applyDailyRetention(user);
             if ("access".equals(op)) return offlineStore.cachedAccess(user);
             if ("rooms".equals(op)) return offlineStore.cachedRooms(user);
             if ("messages".equals(op)) {
@@ -552,7 +552,6 @@ public class MainActivity extends Activity {
         Object value = new JSONTokener(result).nextValue();
         if ("access".equals(op) && value instanceof JSONObject) {
             offlineStore.saveAccess(user, (JSONObject) value);
-            offlineStore.applyDailyRetention(user);
         } else if ("rooms".equals(op) && value instanceof JSONArray) {
             offlineStore.saveRooms(user, (JSONArray) value);
         } else if ("messages".equals(op) && value instanceof JSONArray) {
@@ -891,7 +890,7 @@ public class MainActivity extends Activity {
             lockMark.setPadding(0, 0, dp(12), 0);
             privacyCard.addView(lockMark);
             TextView privacyText = new TextView(this);
-            privacyText.setText("Private conversations\nChats and photos are cleared daily after 12:00 AM IST. Back up anything you want to keep.");
+            privacyText.setText("Private conversations\nMessages and photos stay until you choose to delete them.");
             privacyText.setTextColor(0xfff1d9e8);
             privacyText.setTextSize(12);
             privacyCard.addView(privacyText, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1371,6 +1370,7 @@ public class MainActivity extends Activity {
         });
 
         newestMessage=0;
+        renderedMessageIds.clear();
         activeRoom=room;
         if("group".equals(room.optString("kind"))) roomPresence.setText("Group conversation");
         call("messages",v->{
@@ -1485,8 +1485,10 @@ public class MainActivity extends Activity {
             stamp.setTextSize(11);
             stamp.setGravity(Gravity.END);
             bubble.addView(stamp);
+            bubble.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
             line.addView(bubble,new LinearLayout.LayoutParams(-2,-2));
             messageList.addView(line,lineLayout);
+            if(messageId>0)renderedMessageIds.add(messageId);
             if(messageId>newestMessage)newestMessage=messageId;
         }
         ScrollView viewport = pageScroll;
@@ -1497,6 +1499,28 @@ public class MainActivity extends Activity {
     private void scheduleMessagePoll(long delay) {
         timer.removeCallbacks(messagePoll);
         if (owner && foreground && activeRoom != null) timer.postDelayed(messagePoll, delay);
+    }
+
+    private void showMessageDeleteOptions(JSONObject room, JSONObject message, boolean mine) {
+        java.util.ArrayList<String> options = new java.util.ArrayList<>();
+        options.add("Delete for me");
+        if (mine) options.add("Delete for everyone");
+        new AlertDialog.Builder(this)
+                .setTitle("Delete message or photo?")
+                .setItems(options.toArray(new String[0]), (dialog, which) -> {
+                    String operation = which == 0 ? "delete_for_me" : "delete_for_everyone";
+                    Runnable delete = () -> call(operation, result -> {
+                        if (activeRoom == room) thread(room, null);
+                        status.setText(which == 0 ? "Deleted for you." : "Deleted for everyone.");
+                    }, "room", room.optString("room"), "id", message.optLong("id"));
+                    if ("delete_for_everyone".equals(operation)) {
+                        new AlertDialog.Builder(this)
+                                .setMessage("This will remove the message and its photo for everyone in this conversation.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete", (d, choice) -> delete.run())
+                                .show();
+                    } else delete.run();
+                }).show();
     }
 
     private void pollMessages(){
@@ -1511,7 +1535,30 @@ public class MainActivity extends Activity {
                 JSONArray messages=(JSONArray)rpc("messages",args("room",id));
                 runOnUiThread(()->{
                     if(version!=screen||activeRoom!=room||!owner||!foreground||isDestroyed())return;
-                    try{appendMessages(room,messages,true);}catch(Exception e){error(e);}
+                    try {
+                        boolean removed = false;
+                        java.util.Set<Long> remoteIds = new java.util.HashSet<>();
+                        long oldest = Long.MAX_VALUE;
+                        for (int i = 0; i < messages.length(); i++) {
+                            long id = messages.getJSONObject(i).optLong("id");
+                            remoteIds.add(id);
+                            if (id > 0 && id < oldest) oldest = id;
+                        }
+                        for (Long id : new java.util.HashSet<>(renderedMessageIds)) {
+                            if (!remoteIds.contains(id) && (messages.length() < 40 || id >= oldest)) {
+                                removed = true;
+                                break;
+                            }
+                        }
+                        if (removed) {
+                            int scrollY = pageScroll == null ? 0 : pageScroll.getScrollY();
+                            messageList.removeAllViews();
+                            renderedMessageIds.clear();
+                            newestMessage = 0;
+                            appendMessages(room, messages, false);
+                            if (pageScroll != null) pageScroll.post(() -> pageScroll.scrollTo(0, Math.min(scrollY, pageScroll.getChildAt(0).getHeight())));
+                        } else appendMessages(room,messages,true);
+                    } catch(Exception e){error(e);}
                     scheduleMessagePoll(5000);
                 });
             }catch(Exception e){
