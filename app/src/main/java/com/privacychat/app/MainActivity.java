@@ -1477,7 +1477,7 @@ public class MainActivity extends Activity {
                     image.setAdjustViewBounds(true);
                     image.setMaxHeight(dp(260));
                     image.setImageBitmap((Bitmap) decoded);
-                    image.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
+                    image.setOnLongClickListener(imageView -> { showMessageDeleteOptions(room, m, mine); return true; });
                     bubble.addView(image);
                     bubble.removeView(viewPhoto);
                 }));
@@ -1546,12 +1546,12 @@ public class MainActivity extends Activity {
                         java.util.Set<Long> remoteIds = new java.util.HashSet<>();
                         long oldest = Long.MAX_VALUE;
                         for (int i = 0; i < messages.length(); i++) {
-                            long id = messages.getJSONObject(i).optLong("id");
-                            remoteIds.add(id);
-                            if (id > 0 && id < oldest) oldest = id;
+                            long messageRowId = messages.getJSONObject(i).optLong("id");
+                            remoteIds.add(messageRowId);
+                            if (messageRowId > 0 && messageRowId < oldest) oldest = messageRowId;
                         }
-                        for (Long id : new java.util.HashSet<>(renderedMessageIds)) {
-                            if (!remoteIds.contains(id) && (messages.length() < 40 || id >= oldest)) {
+                        for (Long renderedId : new java.util.HashSet<>(renderedMessageIds)) {
+                            if (!remoteIds.contains(renderedId) && (messages.length() < 40 || renderedId >= oldest)) {
                                 removed = true;
                                 break;
                             }
