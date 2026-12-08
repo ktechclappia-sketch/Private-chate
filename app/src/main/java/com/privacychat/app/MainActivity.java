@@ -353,7 +353,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private boolean isPlayUserBuild() { return "com.privacychat.app".equals(getPackageName()); }
+    private boolean isPlayUserBuild() { return "com.ktechclappia.privacychat".equals(getPackageName()); }
     private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
     private void authenticate(EditText email,EditText password,boolean signup){
         String address = email.getText().toString().trim();
