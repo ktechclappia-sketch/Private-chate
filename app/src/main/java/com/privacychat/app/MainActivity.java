@@ -1456,6 +1456,7 @@ public class MainActivity extends Activity {
             body.setMaxWidth(getResources().getDisplayMetrics().widthPixels-dp(92));
             body.setTextIsSelectable(true);
             body.setPadding(0,dp(3),0,dp(4));
+            body.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
             bubble.addView(body);
 
             if(m.optBoolean("photo")){
@@ -1463,6 +1464,7 @@ public class MainActivity extends Activity {
                 viewPhoto.setText("View shared photo");
                 viewPhoto.setAllCaps(false);
                 viewPhoto.setTextColor(0xffffedf7);
+                viewPhoto.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
                 bubble.addView(viewPhoto);
                 viewPhoto.setOnClickListener(v -> task(() -> {
                     String data = (String) rpc("photo", args("id", messageId, "room", room.optString("room")));
@@ -1475,6 +1477,7 @@ public class MainActivity extends Activity {
                     image.setAdjustViewBounds(true);
                     image.setMaxHeight(dp(260));
                     image.setImageBitmap((Bitmap) decoded);
+                    image.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
                     bubble.addView(image);
                     bubble.removeView(viewPhoto);
                 }));
