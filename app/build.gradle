@@ -11,18 +11,18 @@ android {
  namespace 'com.privacychat.app'
  compileSdk 36
  defaultConfig {
-  applicationId 'com.privacychat.app'
+  applicationId 'com.ktechclappia.privacychat'
   minSdk 26
   targetSdk 36
-  versionCode 8
-  versionName '0.4.4'
+  versionCode 9
+  versionName '0.4.5'
   testInstrumentationRunner 'com.privacychat.app.SmokeRunner'
  }
  flavorDimensions += 'role'
  productFlavors {
   user {
    dimension 'role'
-   applicationId 'com.privacychat.app'
+   applicationId 'com.ktechclappia.privacychat'
    manifestPlaceholders = [appLabel: 'Privacy Chat']
   }
   admin {
