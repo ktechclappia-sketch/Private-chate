@@ -5,6 +5,8 @@
 **Service provider:** JYOTI ENTERPRISES, Pune, Maharashtra, India  
 **Support:** Ktechipl@gmail.com · +91 93596 18302
 
+> Owner review before publication: the current 0.4.5 Play user build uses email and password sign-in and does not show Aadhaar or PAN fields. This draft describes that build. Confirm the target-age statement before publishing.
+
 ## About Privacy Chat
 
 Privacy Chat provides account-based personal and group messaging and photo sharing. This draft describes the Android user app build 0.4.5 prepared for Google Play.
@@ -17,7 +19,7 @@ Privacy Chat provides account-based personal and group messaging and photo shari
 - **Device registration:** device name, platform, and last-active time, used to enforce the service's one-device access rule and to protect account sessions.
 - **Local offline data and backups:** the app keeps an encrypted local cache and send queue so chats can work offline. If the user chooses “Backup chats & photos,” the app creates a ZIP containing accessible conversations and shared photos at a location selected by the user. The ZIP is not password-protected; keep it private. The app does not upload that exported ZIP as part of the backup action.
 
-The current 0.4.5 Play user build uses email and password sign-in. The reviewed source does not show Aadhaar or PAN fields, contact-list access, location access, advertising SDKs, or analytics SDKs. If these are added later, this policy and the Play Console declarations must be updated before release.
+The reviewed 0.4.5 Play user build does not show Aadhaar or PAN fields, contact-list access, location access, advertising SDKs, or analytics SDKs. If these are added later, this policy and the Play Console declarations must be updated before release.
 
 ## How information is used
 
@@ -25,13 +27,13 @@ Information is used to create and secure accounts; deliver personal and group me
 
 ## Storage, service providers, and sharing
 
-The service uses Supabase for authentication and cloud records. Chat messages and their attached photos are stored in the service database and are available to the members of that chat. The Admin dashboard handles account and subscription/payment records; it is not designed to display chat message contents. Authorized service operators may process information when operating, securing, or supporting the service.
+The service uses Supabase for authentication and cloud records. The configured Supabase project is in the India region. Chat messages and their attached photos are stored in the service database and are available to the members of that chat. The Admin dashboard handles account and subscription/payment records; it is not designed to display chat message contents. Authorized service operators may process information when operating, securing, or supporting the service.
 
-Razorpay processes checkout when the user chooses its payment link. Google Play distributes the app and handles Play account and download functions under Google's own terms and privacy policy. The service does not sell personal information or use it for third-party advertising in the reviewed 0.4.5 build.
+Razorpay processes checkout when the user chooses its payment link. Google Play distributes the app and handles Play account and download functions under Google's own terms and privacy policy. No advertising or analytics SDK was identified in the reviewed 0.4.5 Android source.
 
 ## Retention and deletion
 
-The active cloud chat store runs a daily cleanup at about **12:15 a.m. India Standard Time**. It deletes messages sent before the start of the current IST calendar day; photos stored with those messages are deleted with them. The cleanup is enabled, and recent scheduled runs succeeded. The encrypted offline cache is also pruned by the app's daily retention logic.
+The active cloud chat store runs a daily cleanup at about **12:15 a.m. India Standard Time**. It deletes messages sent before the start of the current IST calendar day; photos stored with those messages are deleted with them. The cleanup is enabled, and the five most recent scheduled runs checked on 8 December 2026 succeeded. The encrypted offline cache is also pruned by the app's daily retention logic.
 
 An exported backup saved by the user is outside the service's control and is not automatically deleted by this cleanup. Account, device, subscription, and payment-verification records may be kept as needed to operate the service, handle support, protect accounts, and meet applicable record-keeping obligations. To request account or personal-data deletion, contact support using the details above. Requests may be subject to records the service must retain.
 
@@ -39,9 +41,9 @@ An exported backup saved by the user is outside the service's control and is not
 
 The Android app sends cloud requests over HTTPS. Offline chat data is stored in an encrypted app-private cache. The service uses access controls for accounts and chat membership. The service does not claim end-to-end encryption: chat content is processed by the service to deliver messages and photos.
 
-## Children's privacy
+## Children's privacy — owner confirmation required
 
-Privacy Chat is not designed for children under 13. If a parent or guardian believes a child has provided personal information, contact support so the account can be reviewed.
+Confirm the app's minimum age and whether it is directed to children before publishing this section. The target-audience declaration in Play Console must match the app and this policy.
 
 ## Changes to this policy
 
