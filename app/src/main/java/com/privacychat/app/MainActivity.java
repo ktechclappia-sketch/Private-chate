@@ -1158,7 +1158,7 @@ public class MainActivity extends Activity {
 
         TextView payment = conversationIcon(composer, "₹", "Payments", 30, () ->
                 Toast.makeText(this, "Payments are not available in this chat yet.", Toast.LENGTH_SHORT).show());
-        TextView camera = conversationIcon(composer, "▧", "Take or choose a photo", 30,
+        TextView camera = conversationIcon(composer, "▧", "Choose a photo", 30,
                 () -> openChatPhotoPicker(room));
         TextView send = new TextView(this);
         send.setText("🎙");
