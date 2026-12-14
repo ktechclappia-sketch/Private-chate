@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
         page("private chate");
         portrait("Welcome", 184);
         EditText email=field("Email",33),password=field("Account password",129);
-        dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
+        dashboardButton(root, "Sign in", true, () -> authenticate(email,password,null));
     }
 
     private void lightEntryPage() {
@@ -319,11 +319,12 @@ public class MainActivity extends Activity {
     private void userAccountForm(String address, boolean signup) {
         lightEntryPage();
         status.setText(signup ? "Create account" : "Account sign-in");
+        EditText fullName = signup ? lightEntryField(field("Full name", 97)) : null;
         EditText email = lightEntryField(field("Email", 33));
         email.setText(address);
         EditText password = lightEntryField(field("Account password", 129));
         dashboardButton(root, signup ? "Create account" : "Sign in", true,
-                () -> authenticate(email, password, signup));
+                () -> authenticate(email, password, fullName));
         dashboardButton(root, "Back", true, this::login);
         dashboardButton(root, "Privacy policy", true, this::openPrivacyPolicy);
     }
@@ -356,7 +357,13 @@ public class MainActivity extends Activity {
 
     private boolean isPlayUserBuild() { return "com.ktechclappia.privacychat".equals(getPackageName()); }
     private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
-    private void authenticate(EditText email,EditText password,boolean signup){
+    private void authenticate(EditText email,EditText password,EditText fullName){
+        String name = fullName == null ? "" : fullName.getText().toString().trim();
+        if (fullName != null && (name.length() < 2 || name.length() > 80)) {
+            status.setText("Enter your full name (2–80 characters).");
+            fullName.requestFocus();
+            return;
+        }
         String address = email.getText().toString().trim();
         String pass = password.getText().toString();
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
@@ -371,7 +378,8 @@ public class MainActivity extends Activity {
         }
         password.setText("");
         task(()->{
-            JSONObject result = authenticateAccount(address, pass, signup);
+            JSONObject result = fullName == null ? authenticateAccount(address, pass, false)
+                    : CloudAuth.signup(address, pass, name);
             if (!result.optString("refresh_token").isEmpty()) {
                 try {
                     registerDevice(result.getString("access_token"));
@@ -741,6 +749,12 @@ public class MainActivity extends Activity {
                 android.content.res.ColorStateList.valueOf(0x33ff95cb), null,
                 panel(0xff2a1828, 0, 12)));
         row.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView availability = new TextView(this);
+        availability.setText("✓ Available");
+        availability.setTextColor(0xff9ae3b9);
+        availability.setTextSize(12);
+        availability.setPadding(dp(6), 0, dp(4), 0);
+        row.addView(availability);
         Runnable openChat = () -> { if (!busy) thread(room, null); };
         row.setOnClickListener(view -> openChat.run());
         open.setOnClickListener(view -> openChat.run());
@@ -919,7 +933,7 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < invitations.length(); i++) {
                         JSONObject room = invitations.getJSONObject(i);
                         String id = room.getString("room");
-                        label("Invitation · " + room.getString("title"));
+                        label("Invitation · " + room.getString("title") + "\nNot available · accept to open chat");
                         LinearLayout actions = dashboardRow();
                         dashboardButton(actions, "Accept", true, () -> call("accept", ignored -> home(), "room", id));
                         dashboardButton(actions, "Decline", false, () -> call("decline", ignored -> home(), "room", id));
@@ -1717,7 +1731,9 @@ public class MainActivity extends Activity {
                 });
             }
             if(open==null){
-                button(a.optBoolean("active") ? "Create UPI payment request" : "Renew subscription · "+price(finalPrice),()->{
+                String purchaseLabel = a.optBoolean("active") ? "Create UPI payment request"
+                        : (a.isNull("end") ? "Add subscription" : "Renew subscription") + " · " + price(finalPrice);
+                button(purchaseLabel,()->{
                     if(!online()){status.setText("Connect to the internet to request payment.");return;}
                     task(this::createPaymentRequest,v->{status.setText("Payment request created. Current offer is saved for this payment.");subscription(a);});
                 });
