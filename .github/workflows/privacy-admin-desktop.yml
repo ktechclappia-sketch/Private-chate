@@ -19,12 +19,23 @@ jobs:
           node-version: 22
       - name: Test bundled Admin session logic
         run: node --test tests/admin-session.test.cjs
-      - name: Publish standalone Windows application
-        run: dotnet publish desktop/PrivacyChatAdmin/PrivacyChatAdmin.csproj -c Release -o desktop-release
+      - name: Publish and verify x86, x64 and ARM64 binaries
+        shell: pwsh
+        run: |
+          $expected = @{'win-x86'=0x14c; 'win-x64'=0x8664; 'win-arm64'=0xaa64}
+          foreach ($rid in $expected.Keys) {
+            dotnet publish desktop/PrivacyChatAdmin/PrivacyChatAdmin.csproj -c Release -r $rid --self-contained true -o "desktop-release/$rid"
+            if ($LASTEXITCODE -ne 0) { throw "Publish failed for $rid" }
+            $exe = "desktop-release/$rid/Privacy-Chat-Admin-Clean-Full-Screen-x64.exe"
+            $bytes = [IO.File]::ReadAllBytes((Resolve-Path $exe))
+            $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+            $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+            if ($machine -ne $expected[$rid]) { throw "Unexpected PE architecture for $rid" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Privacy-Chat-Admin-Desktop
-          path: desktop-release/Privacy-Chat-Admin-Clean-Full-Screen-x64.exe
+          path: desktop-release/win-x64/Privacy-Chat-Admin-Clean-Full-Screen-x64.exe
           if-no-files-found: error
       - name: Install Inno Setup compiler
         shell: pwsh
@@ -40,16 +51,16 @@ jobs:
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" desktop/installer/PrivacyChatAdmin.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
-      - name: Test silent install and uninstall
+      - name: Test silent install and uninstall on x64
         shell: pwsh
         run: |
-          $setup = (Get-Item installer-release/Privacy-Chat-Admin-Setup-2026.12.14.1-x64.exe).FullName
+          $setup = (Get-Item installer-release/Privacy-Chat-Admin-Setup-2026.12.14.2-Universal.exe).FullName
           $testDir = Join-Path $env:RUNNER_TEMP "PrivacyChatInstallerQA"
           $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$testDir`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
           $installed = Join-Path $testDir "Privacy-Chat-Admin-Clean-Full-Screen-x64.exe"
           if (!(Test-Path $installed)) { throw "Installed EXE missing" }
-          if ((Get-FileHash $installed).Hash -ne (Get-FileHash desktop-release/Privacy-Chat-Admin-Clean-Full-Screen-x64.exe).Hash) { throw "Installed EXE mismatch" }
+          if ((Get-FileHash $installed).Hash -ne (Get-FileHash desktop-release/win-x64/Privacy-Chat-Admin-Clean-Full-Screen-x64.exe).Hash) { throw "Installed EXE mismatch" }
           $u = Start-Process -FilePath (Join-Path $testDir "unins000.exe") -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($u.ExitCode -ne 0 -or (Test-Path $installed)) { throw "Uninstall failed" }
       - name: Package setup and complete source snapshot
