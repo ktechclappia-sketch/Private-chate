@@ -26,3 +26,43 @@ jobs:
           name: Privacy-Chat-Admin-Desktop
           path: desktop-release/Privacy-Chat-Admin-Clean-Full-Screen-x64.exe
           if-no-files-found: error
+      - name: Install Inno Setup compiler
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed" }
+          }
+          if (!(Test-Path $compiler)) { throw "Inno Setup compiler missing" }
+      - name: Build setup EXE
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" desktop/installer/PrivacyChatAdmin.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+      - name: Test silent install and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item installer-release/Privacy-Chat-Admin-Setup-2026.12.14.1-x64.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP "PrivacyChatInstallerQA"
+          $p = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$testDir`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
+          $installed = Join-Path $testDir "Privacy-Chat-Admin-Clean-Full-Screen-x64.exe"
+          if (!(Test-Path $installed)) { throw "Installed EXE missing" }
+          if ((Get-FileHash $installed).Hash -ne (Get-FileHash desktop-release/Privacy-Chat-Admin-Clean-Full-Screen-x64.exe).Hash) { throw "Installed EXE mismatch" }
+          $u = Start-Process -FilePath (Join-Path $testDir "unins000.exe") -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($u.ExitCode -ne 0 -or (Test-Path $installed)) { throw "Uninstall failed" }
+      - name: Package setup and complete source snapshot
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force delivery | Out-Null
+          Copy-Item installer-release/*.exe delivery/
+          git archive --format=zip --prefix=Privacy-Chat-Source/ -o delivery/Privacy-Chat-Source-Backup.zip HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Source archive failed" }
+          Copy-Item desktop/installer/INSTALL-AND-BACKUP.md delivery/
+          Get-ChildItem delivery -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $([IO.Path]::GetFileName($_.Path))" } | Set-Content delivery/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Privacy-Chat-Admin-Setup-and-Source-Backup
+          path: delivery/*
+          if-no-files-found: error
