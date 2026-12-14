@@ -915,7 +915,9 @@ public class MainActivity extends Activity {
 
     private void entry(boolean group){
         page(group?"New group":"Personal chat");EditText e=field(group?"Group name":"Registered contact email",group?1:33);
-        button(group?"Create":"Invite",()->call(group?"group":"personal",v->home(),group?"title":"email",    private void conversationPage(String title) {
+        button(group?"Create":"Invite",()->call(group?"group":"personal",v->home(),group?"title":"email",e.getText().toString()));button("Dashboard",this::home);
+    }
+    private void conversationPage(String title) {
         currentPageTitle = "Conversation";
         timer.removeCallbacks(messagePoll);
         timer.removeCallbacks(presencePoll);
@@ -944,30 +946,6 @@ public class MainActivity extends Activity {
         status.setPadding(dp(12), 0, dp(12), 0);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private android.graphics.drawable.Drawable chatWallpaper() {
-        int size = dp(96);
-        Bitmap tile = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas canvas = new android.graphics.Canvas(tile);
-        canvas.drawColor(0xff10191d);
-        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0x18ffffff);
-        paint.setStyle(android.graphics.Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(1));
-        canvas.drawCircle(size * .22f, size * .24f, size * .10f, paint);
-        canvas.drawRoundRect(size * .58f, size * .12f, size * .87f, size * .34f,
-                dp(7), dp(7), paint);
-        canvas.drawLine(size * .64f, size * .48f, size * .84f, size * .48f, paint);
-        canvas.drawLine(size * .74f, size * .40f, size * .74f, size * .56f, paint);
-        canvas.drawLine(size * .16f, size * .70f, size * .28f, size * .88f, paint);
-        canvas.drawLine(size * .28f, size * .88f, size * .39f, size * .70f, paint);
-        canvas.drawCircle(size * .69f, size * .78f, size * .12f, paint);
-        android.graphics.drawable.BitmapDrawable wallpaper =
-                new android.graphics.drawable.BitmapDrawable(getResources(), tile);
-        wallpaper.setTileModeX(android.graphics.Shader.TileMode.REPEAT);
-        wallpaper.setTileModeY(android.graphics.Shader.TileMode.REPEAT);
-        return wallpaper;
     }
 
     private void conversationMessagesViewport() {
