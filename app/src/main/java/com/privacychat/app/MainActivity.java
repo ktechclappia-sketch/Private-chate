@@ -1662,6 +1662,10 @@ public class MainActivity extends Activity {
             page("Privacy Chat subscription");
             label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
             label(a.optBoolean("active") ? "Subscription active" : "Subscription inactive");
+            if (!a.optBoolean("active")) {
+                label("Chat access requires an active subscription. Renewal is currently unavailable in this Play build.");
+                button("Support / help", this::support);
+            }
             showTrialOption(a);
             button("Refresh access",this::home);
             button("Request account deletion",this::openDeletionRequest);
@@ -1669,6 +1673,7 @@ public class MainActivity extends Activity {
             return;
         }
         page("Privacy Chat subscription");label("Loading current price and payment requests…");
+        button("Retry", () -> subscription(a));
         task(()->{
             JSONObject data=new JSONObject();
             data.put("requests",paymentRequests());
@@ -1712,7 +1717,7 @@ public class MainActivity extends Activity {
                 });
             }
             if(open==null){
-                button("Create UPI payment request",()->{
+                button(a.optBoolean("active") ? "Create UPI payment request" : "Renew subscription · "+price(finalPrice),()->{
                     if(!online()){status.setText("Connect to the internet to request payment.");return;}
                     task(this::createPaymentRequest,v->{status.setText("Payment request created. Current offer is saved for this payment.");subscription(a);});
                 });
