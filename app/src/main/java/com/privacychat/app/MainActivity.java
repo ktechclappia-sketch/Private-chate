@@ -1198,10 +1198,6 @@ public class MainActivity extends Activity {
         return null;
     }
 
-cks(presencePoll);
-            pollPresence();
-        }
-    }
     private void pollPresence(){
         if(!owner||!foreground||activeRoom==null||roomPresence==null||"group".equals(activeRoom.optString("kind")))return;
         final JSONObject room=activeRoom;
