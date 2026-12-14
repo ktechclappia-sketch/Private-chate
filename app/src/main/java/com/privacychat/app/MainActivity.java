@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -913,10 +915,8 @@ public class MainActivity extends Activity {
 
     private void entry(boolean group){
         page(group?"New group":"Personal chat");EditText e=field(group?"Group name":"Registered contact email",group?1:33);
-        button(group?"Create":"Invite",()->call(group?"group":"personal",v->home(),group?"title":"email",e.getText().toString()));button("Dashboard",this::home);
-    }
-    private void conversationPage(String title) {
-        currentPageTitle = title;
+        button(group?"Create":"Invite",()->call(group?"group":"personal",v->home(),group?"title":"email",    private void conversationPage(String title) {
+        currentPageTitle = "Conversation";
         timer.removeCallbacks(messagePoll);
         timer.removeCallbacks(presencePoll);
         pinkUserDashboard = false;
@@ -928,39 +928,121 @@ public class MainActivity extends Activity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(12), dp(16), dp(10));
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff360f2b, 0xff180915, 0xff180915}));
+        root.setPadding(0, 0, 0, 0);
+        root.setBackgroundColor(0xff0e171b);
         setContentView(root);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(dp(16) + insets.getSystemWindowInsetLeft(),
-                    dp(12) + insets.getSystemWindowInsetTop(),
-                    dp(16) + insets.getSystemWindowInsetRight(),
-                    dp(10) + insets.getSystemWindowInsetBottom());
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
         root.requestApplyInsets();
 
-        TextView heading = label(title);
-        heading.setTextSize(27);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setTextColor(0xffffedf7);
-        status = label("");
+        status = new TextView(this);
+        status.setTextColor(0xffe8b7cd);
+        status.setTextSize(11);
+        status.setPadding(dp(12), 0, dp(12), 0);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        root.addView(status, new LinearLayout.LayoutParams(-1, -2));
+    }
 
+    private android.graphics.drawable.Drawable chatWallpaper() {
+        int size = dp(96);
+        Bitmap tile = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(tile);
+        canvas.drawColor(0xff10191d);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0x18ffffff);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(1));
+        canvas.drawCircle(size * .22f, size * .24f, size * .10f, paint);
+        canvas.drawRoundRect(size * .58f, size * .12f, size * .87f, size * .34f,
+                dp(7), dp(7), paint);
+        canvas.drawLine(size * .64f, size * .48f, size * .84f, size * .48f, paint);
+        canvas.drawLine(size * .74f, size * .40f, size * .74f, size * .56f, paint);
+        canvas.drawLine(size * .16f, size * .70f, size * .28f, size * .88f, paint);
+        canvas.drawLine(size * .28f, size * .88f, size * .39f, size * .70f, paint);
+        canvas.drawCircle(size * .69f, size * .78f, size * .12f, paint);
+        android.graphics.drawable.BitmapDrawable wallpaper =
+                new android.graphics.drawable.BitmapDrawable(getResources(), tile);
+        wallpaper.setTileModeX(android.graphics.Shader.TileMode.REPEAT);
+        wallpaper.setTileModeY(android.graphics.Shader.TileMode.REPEAT);
+        return wallpaper;
     }
 
     private void conversationMessagesViewport() {
         pageScroll = new ScrollView(this);
-        pageScroll.setFillViewport(true);
+        pageScroll.setFillViewport(false);
+        pageScroll.setBackground(chatWallpaper());
         messageList = new LinearLayout(this);
         messageList.setOrientation(LinearLayout.VERTICAL);
         messageList.setPadding(dp(10), dp(12), dp(10), dp(12));
-        messageList.setBackground(panel(0xff210c1a, 0xff51233d, 20));
+        messageList.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         pageScroll.addView(messageList, new ScrollView.LayoutParams(-1, -2));
         LinearLayout.LayoutParams viewportLayout = new LinearLayout.LayoutParams(-1, 0, 1f);
-        viewportLayout.bottomMargin = dp(8);
         root.addView(pageScroll, viewportLayout);
+    }
+
+    private TextView conversationIcon(LinearLayout row, String icon, String description,
+                                     int width, Runnable action) {
+        TextView button = new TextView(this);
+        button.setText(icon);
+        button.setContentDescription(description);
+        button.setGravity(Gravity.CENTER);
+        button.setTextSize(22);
+        button.setTextColor(0xfff2f4f5);
+        button.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        button.setOnClickListener(v -> action.run());
+        row.addView(button, new LinearLayout.LayoutParams(dp(width), dp(48)));
+        return button;
+    }
+
+    private void openChatPhotoPicker(JSONObject room) {
+        photoRoom = room;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+                .addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(intent, 17);
+        } catch (Exception ex) {
+            photoRoom = null;
+            error(ex);
+        }
+    }
+
+    private void showChatActions(View anchor, JSONObject room) {
+        android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchor);
+        menu.getMenu().add("Group members").setOnMenuItemClickListener(item -> {
+            members(room);
+            return true;
+        });
+        menu.getMenu().add("Refresh messages").setOnMenuItemClickListener(item -> {
+            thread(room, null);
+            return true;
+        });
+        menu.getMenu().add("Back to chats").setOnMenuItemClickListener(item -> {
+            home();
+            return true;
+        });
+        menu.getMenu().add("Lock app").setOnMenuItemClickListener(item -> {
+            lock();
+            return true;
+        });
+        menu.show();
+    }
+
+    private void showEmojiPicker(View anchor, EditText body) {
+        android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchor);
+        String[] options = new String[]{"🙂", "😊", "😂", "❤️", "👍", "🙏", "🎉", "🥰"};
+        for (String emoji : options) {
+            menu.getMenu().add(emoji).setOnMenuItemClickListener(item -> {
+                int start = Math.max(body.getSelectionStart(), 0);
+                int end = Math.max(body.getSelectionEnd(), 0);
+                body.getText().replace(Math.min(start, end), Math.max(start, end), emoji);
+                body.requestFocus();
+                return true;
+            });
+        }
+        menu.show();
     }
 
     private void thread(JSONObject room,Long before){
@@ -968,63 +1050,142 @@ public class MainActivity extends Activity {
         String title=room.optString("title","Chat");
         conversationPage("Conversation");
 
-        LinearLayout identity=dashboardRow();
+        LinearLayout identity = new LinearLayout(this);
+        identity.setOrientation(LinearLayout.HORIZONTAL);
         identity.setGravity(Gravity.CENTER_VERTICAL);
-        identity.setBackground(panel(0xff3c1632,0xff8b3c63,20));
-        identity.setPadding(dp(12),dp(12),dp(12),dp(12));
-        LinearLayout.LayoutParams identityLayout=(LinearLayout.LayoutParams)identity.getLayoutParams();
-        identityLayout.bottomMargin=dp(10);
+        identity.setPadding(dp(5), dp(5), dp(5), dp(5));
+        identity.setBackgroundColor(0xff11191d);
+        root.addView(identity, new LinearLayout.LayoutParams(-1, dp(62)));
 
-        TextView avatar=new TextView(this);
-        String first=title.trim();
-        avatar.setText(first.isEmpty()?"C":first.substring(0,1).toUpperCase(java.util.Locale.ROOT));
+        conversationIcon(identity, "‹", "Back to chats", 34, this::home);
+
+        TextView avatar = new TextView(this);
+        String first = title.trim();
+        avatar.setText(first.isEmpty() ? "C" : first.substring(0, 1).toUpperCase(java.util.Locale.ROOT));
         avatar.setTextColor(0xffffedf7);
-        avatar.setTextSize(20);
+        avatar.setTextSize(17);
         avatar.setTypeface(Typeface.DEFAULT_BOLD);
         avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(panel(0xffa42062,0xffe65a9f,50));
-        identity.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        avatar.setBackground(panel(0xff4b2138, 0, 50));
+        identity.addView(avatar, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
-        LinearLayout identityText=new LinearLayout(this);
+        LinearLayout identityText = new LinearLayout(this);
         identityText.setOrientation(LinearLayout.VERTICAL);
-        identityText.setPadding(dp(12),0,0,0);
-        identity.addView(identityText,new LinearLayout.LayoutParams(0,-2,1f));
-        TextView roomName=new TextView(this);
+        identityText.setPadding(dp(10), 0, dp(4), 0);
+        identity.addView(identityText, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView roomName = new TextView(this);
         roomName.setText(title);
-        roomName.setTextColor(0xffffedf7);
-        roomName.setTextSize(18);
+        roomName.setTextColor(0xfff6f2f4);
+        roomName.setTextSize(16);
+        roomName.setSingleLine(true);
+        roomName.setEllipsize(android.text.TextUtils.TruncateAt.END);
         roomName.setTypeface(Typeface.DEFAULT_BOLD);
         identityText.addView(roomName);
-        TextView roomHint=new TextView(this);
+        TextView roomHint = new TextView(this);
         roomHint.setText("Private conversation");
-        roomHint.setTextColor(0xffff9bc9);
-        roomHint.setTextSize(12);
+        roomHint.setTextColor(0xffb9c2c6);
+        roomHint.setTextSize(10);
         identityText.addView(roomHint);
-        roomPresence=new TextView(this);
+        roomPresence = new TextView(this);
         roomPresence.setText("Checking status…");
         roomPresence.setTextColor(0xffd7a6c1);
-        roomPresence.setTextSize(12);
+        roomPresence.setTextSize(10);
         identityText.addView(roomPresence);
 
-        LinearLayout navigation=dashboardRow();
-        dashboardButton(navigation,"Members",false,()->members(room));
-        dashboardButton(navigation,"Refresh",false,()->thread(room,null));
+        conversationIcon(identity, "☎", "Voice call", 34, () ->
+                Toast.makeText(this, "Voice calls are not available yet.", Toast.LENGTH_SHORT).show());
+        conversationIcon(identity, "▣", "Video call", 34, () ->
+                Toast.makeText(this, "Video calls are not available yet.", Toast.LENGTH_SHORT).show());
+        TextView more = conversationIcon(identity, "⋮", "Chat options", 28,
+                () -> showChatActions(identity, room));
+
+        LinearLayout intro = new LinearLayout(this);
+        intro.setOrientation(LinearLayout.VERTICAL);
+        intro.setGravity(Gravity.CENTER_HORIZONTAL);
+        intro.setPadding(dp(12), dp(10), dp(12), dp(10));
+        root.addView(intro, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView date = new TextView(this);
+        date.setText(new SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(new Date()));
+        date.setTextColor(0xffd5dcdf);
+        date.setTextSize(11);
+        date.setGravity(Gravity.CENTER);
+        date.setPadding(dp(12), dp(6), dp(12), dp(6));
+        date.setBackground(panel(0xff202a30, 0, 24));
+        intro.addView(date);
+
+        TextView privacy = new TextView(this);
+        privacy.setText("●  Privacy reminder\nOnly approved members can read these messages. End-to-end encryption is not enabled.");
+        privacy.setTextColor(0xfff1d889);
+        privacy.setTextSize(12);
+        privacy.setGravity(Gravity.CENTER);
+        privacy.setLineSpacing(dp(2), 1f);
+        privacy.setPadding(dp(12), dp(9), dp(12), dp(9));
+        privacy.setBackground(panel(0xff202a30, 0, 10));
+        LinearLayout.LayoutParams privacyLayout = new LinearLayout.LayoutParams(-1, -2);
+        privacyLayout.topMargin = dp(10);
+        intro.addView(privacy, privacyLayout);
+
         conversationMessagesViewport();
 
-        EditText body=field("Write a message…",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        LinearLayout composer = new LinearLayout(this);
+        composer.setOrientation(LinearLayout.HORIZONTAL);
+        composer.setGravity(Gravity.CENTER_VERTICAL);
+        composer.setPadding(dp(6), dp(6), dp(6), dp(7));
+        composer.setBackgroundColor(0xff0d1418);
+        root.addView(composer, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView emoji = conversationIcon(composer, "☻", "Choose emoji", 32,
+                () -> showEmojiPicker(composer, bodyForComposer(composer)));
+        TextView attach = conversationIcon(composer, "📎", "Attach photo", 32,
+                () -> openChatPhotoPicker(room));
+
+        EditText body = new EditText(this);
+        body.setSingleLine(false);
         body.setMaxLines(3);
-        LinearLayout composer=dashboardRow();
-        dashboardButton(composer,"Chats",false,this::home);
-        dashboardButton(composer,"Photo",false,()->{
-            photoRoom=room;
-            Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-            try { startActivityForResult(intent, 17); }
-            catch (Exception ex) { photoRoom = null; error(ex); }
+        body.setTextSize(15);
+        body.setTextColor(0xfff4f6f7);
+        body.setHintTextColor(0xff9ca9ae);
+        body.setHint("Message");
+        body.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        body.setPadding(dp(12), dp(8), dp(12), dp(8));
+        body.setBackground(panel(0xff202a30, 0xff303a40, 24));
+        LinearLayout.LayoutParams bodyLayout = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        bodyLayout.setMargins(dp(2), 0, dp(2), 0);
+        composer.addView(body, bodyLayout);
+
+        TextView payment = conversationIcon(composer, "₹", "Payments", 30, () ->
+                Toast.makeText(this, "Payments are not available in this chat yet.", Toast.LENGTH_SHORT).show());
+        TextView camera = conversationIcon(composer, "▧", "Take or choose a photo", 30,
+                () -> openChatPhotoPicker(room));
+        TextView send = new TextView(this);
+        send.setText("🎙");
+        send.setContentDescription("Voice message");
+        send.setGravity(Gravity.CENTER);
+        send.setTextSize(20);
+        send.setTextColor(0xffffffff);
+        send.setBackground(panel(0xffc72b70, 0, 50));
+        composer.addView(send, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        body.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                boolean hasText = s.toString().trim().length() > 0;
+                send.setText(hasText ? "➤" : "🎙");
+                send.setContentDescription(hasText ? "Send message" : "Voice message");
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
         });
-        dashboardButton(composer, "Send", true, () -> {
+
+        Runnable sendAction = () -> {
             String draft = body.getText().toString();
+            if (draft.trim().isEmpty()) {
+                Toast.makeText(this, "Voice messages are not available yet.", Toast.LENGTH_SHORT).show();
+                return;
+            }
             call("send", result -> {
-                if (draft.contentEquals(body.getText())) body.setText("");
+                if (draft.contentEquals(body.getText().toString())) body.setText("");
                 boolean queued = result instanceof JSONObject && ((JSONObject) result).optBoolean("queued");
                 if (queued || before != null) {
                     thread(room, null);
@@ -1033,7 +1194,8 @@ public class MainActivity extends Activity {
                     scheduleMessagePoll(0);
                 }
             }, "room", id, "body", draft, "client_id", java.util.UUID.randomUUID().toString());
-        });
+        };
+        send.setOnClickListener(v -> sendAction.run());
 
         newestMessage=0;
         activeRoom=room;
@@ -1046,6 +1208,19 @@ public class MainActivity extends Activity {
         },"room",id,"before",before);
         if(!"group".equals(room.optString("kind"))){
             timer.removeCallbacks(presencePoll);
+            pollPresence();
+        }
+    }
+
+    private EditText bodyForComposer(LinearLayout composer) {
+        for (int i = 0; i < composer.getChildCount(); i++) {
+            View child = composer.getChildAt(i);
+            if (child instanceof EditText) return (EditText) child;
+        }
+        return null;
+    }
+
+cks(presencePoll);
             pollPresence();
         }
     }
