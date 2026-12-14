@@ -4,6 +4,8 @@ body{margin:0;color:var(--ink);background:var(--wash);font:15px/1.5 "Segoe UI",R
 [hidden]{display:none!important}
 header{background:var(--paper);border-bottom:1px solid var(--edge)}
 .bar,main{width:min(1120px,100%);margin:auto;padding:0 clamp(16px,4vw,42px)}
+.desktop-admin .bar,.desktop-admin main{width:100%;padding-inline:clamp(16px,2vw,32px)}
+.fullscreen-toggle{margin-left:auto}
 .bar,.tools,.brand,.title,.section-head,.actions,.dialog-buttons{display:flex;align-items:center}
 .bar{justify-content:space-between;min-height:58px;gap:10px}
 .brand{font-size:19px;font-weight:750;letter-spacing:-.035em;gap:8px;white-space:nowrap}

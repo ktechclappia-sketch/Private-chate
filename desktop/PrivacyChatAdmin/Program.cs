@@ -28,6 +28,8 @@ internal sealed class AdminWindow : Form
 
     private readonly WebView2 dashboard = new() { Dock = DockStyle.Fill };
 
+    private bool fullscreen;
+
     public AdminWindow()
     {
         Text = "Privacy Chat Admin";
@@ -38,8 +40,34 @@ internal sealed class AdminWindow : Form
         Shown += StartDashboard;
     }
 
+    private void SetFullScreen(bool enabled)
+    {
+        if (fullscreen == enabled) return;
+        var monitor = Screen.FromControl(this);
+        WindowState = FormWindowState.Normal;
+        FormBorderStyle = enabled ? FormBorderStyle.None : FormBorderStyle.Sizable;
+        if (enabled) Bounds = monitor.Bounds;
+        else WindowState = FormWindowState.Maximized;
+        fullscreen = enabled;
+    }
+
+    private void HandleWindowCommand(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (e.Source != DashboardUrl) return;
+        switch (e.WebMessageAsJson)
+        {
+            case "\"toggle-fullscreen\"":
+                SetFullScreen(!fullscreen);
+                break;
+            case "\"exit-fullscreen\"":
+                SetFullScreen(false);
+                break;
+        }
+    }
+
     private async void StartDashboard(object? sender, EventArgs args)
     {
+        SetFullScreen(true);
         try
         {
             string profilePath = Path.Combine(
@@ -53,7 +81,8 @@ internal sealed class AdminWindow : Form
 
             var webView = dashboard.CoreWebView2;
             webView.Settings.AreHostObjectsAllowed = false;
-            webView.Settings.IsWebMessageEnabled = false;
+            webView.Settings.IsWebMessageEnabled = true;
+            webView.WebMessageReceived += HandleWindowCommand;
             webView.Settings.AreDevToolsEnabled = false;
             webView.Settings.IsPasswordAutosaveEnabled = false;
             webView.Settings.IsGeneralAutofillEnabled = false;

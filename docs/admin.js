@@ -363,3 +363,19 @@ window.addEventListener('pageshow',checkIdle);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkIdle();});
 window.setInterval(checkIdle,30000);
 restoreSession();
+
+if (window.chrome?.webview) {
+  const fullscreenToggle = byId('fullscreen-toggle');
+  document.body.classList.add('desktop-admin');
+  fullscreenToggle.hidden = false;
+  fullscreenToggle.addEventListener('click', () => window.chrome.webview.postMessage('toggle-fullscreen'));
+  window.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.repeat) return;
+    if (event.key === 'F11') {
+      event.preventDefault();
+      window.chrome.webview.postMessage('toggle-fullscreen');
+    } else if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      window.chrome.webview.postMessage('exit-fullscreen');
+    }
+  });
+}
