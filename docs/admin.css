@@ -5,7 +5,10 @@ body{margin:0;color:var(--ink);background:var(--wash);font:15px/1.5 "Segoe UI",R
 header{background:var(--paper);border-bottom:1px solid var(--edge)}
 .bar,main{width:min(1120px,100%);margin:auto;padding:0 clamp(16px,4vw,42px)}
 .desktop-admin .bar,.desktop-admin main{width:100%;padding-inline:clamp(16px,2vw,32px)}
-.fullscreen-toggle{margin-left:auto}
+.desktop-admin header,.desktop-admin .title,.desktop-admin #refresh{display:none}
+.desktop-admin main{padding-top:clamp(16px,2vw,32px);padding-bottom:88px}
+.desktop-admin #tools{position:fixed;left:clamp(16px,2vw,32px);bottom:16px;z-index:2}
+.desktop-admin #logout{background:var(--paper);border:1px solid #c7a8b7;padding:8px 14px}
 .bar,.tools,.brand,.title,.section-head,.actions,.dialog-buttons{display:flex;align-items:center}
 .bar{justify-content:space-between;min-height:58px;gap:10px}
 .brand{font-size:19px;font-weight:750;letter-spacing:-.035em;gap:8px;white-space:nowrap}

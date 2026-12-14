@@ -365,10 +365,8 @@ window.setInterval(checkIdle,30000);
 restoreSession();
 
 if (window.chrome?.webview) {
-  const fullscreenToggle = byId('fullscreen-toggle');
   document.body.classList.add('desktop-admin');
-  fullscreenToggle.hidden = false;
-  fullscreenToggle.addEventListener('click', () => window.chrome.webview.postMessage('toggle-fullscreen'));
+  document.body.append(byId('tools'));
   window.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat) return;
     if (event.key === 'F11') {
