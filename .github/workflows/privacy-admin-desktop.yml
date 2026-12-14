@@ -1,0 +1,28 @@
+name: Build Privacy Chat Admin desktop
+on:
+  push:
+    branches: [codex/privacy-chat-admin-desktop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test bundled Admin session logic
+        run: node --test tests/admin-session.test.cjs
+      - name: Publish standalone Windows application
+        run: dotnet publish desktop/PrivacyChatAdmin/PrivacyChatAdmin.csproj -c Release -o desktop-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Privacy-Chat-Admin-Desktop
+          path: desktop-release/Privacy-Chat-Admin-Desktop-x64.exe
+          if-no-files-found: error
