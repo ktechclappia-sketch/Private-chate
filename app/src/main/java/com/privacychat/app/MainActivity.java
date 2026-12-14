@@ -948,6 +948,28 @@ public class MainActivity extends Activity {
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
     }
 
+    private android.graphics.drawable.Drawable chatWallpaper() {
+        int size = dp(96);
+        Bitmap tile = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(tile);
+        canvas.drawColor(0xff10191d);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0x18ffffff);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(1));
+        canvas.drawCircle(size * .22f, size * .24f, size * .10f, paint);
+        canvas.drawRoundRect(size * .58f, size * .12f, size * .87f, size * .34f,
+                dp(7), dp(7), paint);
+        canvas.drawLine(size * .16f, size * .70f, size * .28f, size * .88f, paint);
+        canvas.drawLine(size * .28f, size * .88f, size * .39f, size * .70f, paint);
+        canvas.drawCircle(size * .69f, size * .78f, size * .12f, paint);
+        android.graphics.drawable.BitmapDrawable wallpaper =
+                new android.graphics.drawable.BitmapDrawable(getResources(), tile);
+        wallpaper.setTileModeX(android.graphics.Shader.TileMode.REPEAT);
+        wallpaper.setTileModeY(android.graphics.Shader.TileMode.REPEAT);
+        return wallpaper;
+    }
+
     private void conversationMessagesViewport() {
         pageScroll = new ScrollView(this);
         pageScroll.setFillViewport(false);
