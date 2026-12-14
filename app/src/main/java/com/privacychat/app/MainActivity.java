@@ -1096,6 +1096,9 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Voice calls are not available yet.", Toast.LENGTH_SHORT).show());
         conversationIcon(identity, "▣", "Video call", 34, () ->
                 Toast.makeText(this, "Video calls are not available yet.", Toast.LENGTH_SHORT).show());
+        if ("group".equals(room.optString("kind"))) {
+            conversationIcon(identity, "♧", "Members", 30, () -> members(room));
+        }
         TextView more = conversationIcon(identity, "⋮", "Chat options", 28,
                 () -> showChatActions(identity, room));
 
