@@ -346,10 +346,11 @@ byId('pricing-form').addEventListener('submit',event=>{
     await load(expected);
   });
 });
-byId('refresh').addEventListener('click',()=>run(async expected=>{await load(expected);if(expected===generation)status('Report refreshed.');}));
+byId('refresh').addEventListener('click',()=>run(async expected=>{await load(expected);if(expected===generation)status('');}));
 byId('logout').addEventListener('click',()=>run(async()=>{
   const saved=session; clear();
-  try { await revokeSession(saved); status('Signed out.'); }
+  status('');
+  try { await revokeSession(saved); }
   catch { status('Signed out of this page. The server could not confirm session revocation.'); }
 }));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>selectView(b.dataset.view)));
