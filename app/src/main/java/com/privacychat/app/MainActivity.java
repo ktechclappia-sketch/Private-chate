@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     private LinearLayout messageList;
     private ScrollView pageScroll;
     private long newestMessage;
+    private final java.util.Set<Long> renderedMessageIds = new java.util.HashSet<>();
     private int unlockGeneration;
     private final Runnable messagePoll = this::pollMessages;
     private final Runnable presencePoll = this::pollPresence;
@@ -246,7 +247,7 @@ public class MainActivity extends Activity {
         page("private chate");
         portrait("Welcome", 184);
         EditText email=field("Email",33),password=field("Account password",129);
-        dashboardButton(root, "Sign in", true, () -> authenticate(email,password,false));
+        dashboardButton(root, "Sign in", true, () -> authenticate(email,password,null));
     }
 
     private void lightEntryPage() {
@@ -318,11 +319,12 @@ public class MainActivity extends Activity {
     private void userAccountForm(String address, boolean signup) {
         lightEntryPage();
         status.setText(signup ? "Create account" : "Account sign-in");
+        EditText fullName = signup ? lightEntryField(field("Full name", 97)) : null;
         EditText email = lightEntryField(field("Email", 33));
         email.setText(address);
         EditText password = lightEntryField(field("Account password", 129));
         dashboardButton(root, signup ? "Create account" : "Sign in", true,
-                () -> authenticate(email, password, signup));
+                () -> authenticate(email, password, fullName));
         dashboardButton(root, "Back", true, this::login);
         dashboardButton(root, "Privacy policy", true, this::openPrivacyPolicy);
     }
@@ -353,9 +355,15 @@ public class MainActivity extends Activity {
         });
     }
 
-    private boolean isPlayUserBuild() { return "com.privacychat.app".equals(getPackageName()); }
+    private boolean isPlayUserBuild() { return "com.ktechclappia.privacychat".equals(getPackageName()); }
     private boolean isAdminApp() { return getPackageName().startsWith("com.privacychat.admin"); }
-    private void authenticate(EditText email,EditText password,boolean signup){
+    private void authenticate(EditText email,EditText password,EditText fullName){
+        String name = fullName == null ? "" : fullName.getText().toString().trim();
+        if (fullName != null && (name.length() < 2 || name.length() > 80)) {
+            status.setText("Enter your full name (2–80 characters).");
+            fullName.requestFocus();
+            return;
+        }
         String address = email.getText().toString().trim();
         String pass = password.getText().toString();
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
@@ -370,7 +378,8 @@ public class MainActivity extends Activity {
         }
         password.setText("");
         task(()->{
-            JSONObject result = authenticateAccount(address, pass, signup);
+            JSONObject result = fullName == null ? authenticateAccount(address, pass, false)
+                    : CloudAuth.signup(address, pass, name);
             if (!result.optString("refresh_token").isEmpty()) {
                 try {
                     registerDevice(result.getString("access_token"));
@@ -530,7 +539,6 @@ public class MainActivity extends Activity {
     protected Object rpc(String op,JSONObject input)throws Exception{
         String user = uid();
         if (!online()) {
-            offlineStore.applyDailyRetention(user);
             if ("access".equals(op)) return offlineStore.cachedAccess(user);
             if ("rooms".equals(op)) return offlineStore.cachedRooms(user);
             if ("messages".equals(op)) {
@@ -552,11 +560,13 @@ public class MainActivity extends Activity {
         Object value = new JSONTokener(result).nextValue();
         if ("access".equals(op) && value instanceof JSONObject) {
             offlineStore.saveAccess(user, (JSONObject) value);
-            offlineStore.applyDailyRetention(user);
         } else if ("rooms".equals(op) && value instanceof JSONArray) {
             offlineStore.saveRooms(user, (JSONArray) value);
         } else if ("messages".equals(op) && value instanceof JSONArray) {
-            offlineStore.saveMessages(user, input.optString("room"), (JSONArray) value);
+            Long before = input.isNull("before") ? null : input.optLong("before");
+            offlineStore.saveMessages(user, input.optString("room"), (JSONArray) value, before);
+        } else if ("delete_for_me".equals(op) || "delete_for_everyone".equals(op)) {
+            offlineStore.deleteCachedMessage(user, input.optString("room"), input.optString("id"));
         } else if ("photo".equals(op) && value instanceof String) {
             offlineStore.savePhoto(user, input.optString("room"), input.optString("id"), (String) value);
         } else if ("send".equals(op)) {
@@ -739,6 +749,12 @@ public class MainActivity extends Activity {
                 android.content.res.ColorStateList.valueOf(0x33ff95cb), null,
                 panel(0xff2a1828, 0, 12)));
         row.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView availability = new TextView(this);
+        availability.setText("✓ Available");
+        availability.setTextColor(0xff9ae3b9);
+        availability.setTextSize(12);
+        availability.setPadding(dp(6), 0, dp(4), 0);
+        row.addView(availability);
         Runnable openChat = () -> { if (!busy) thread(room, null); };
         row.setOnClickListener(view -> openChat.run());
         open.setOnClickListener(view -> openChat.run());
@@ -891,7 +907,7 @@ public class MainActivity extends Activity {
             lockMark.setPadding(0, 0, dp(12), 0);
             privacyCard.addView(lockMark);
             TextView privacyText = new TextView(this);
-            privacyText.setText("Private conversations\nChats and photos are cleared daily after 12:00 AM IST. Back up anything you want to keep.");
+            privacyText.setText("Private conversations\nMessages and photos stay until you choose to delete them.");
             privacyText.setTextColor(0xfff1d9e8);
             privacyText.setTextSize(12);
             privacyCard.addView(privacyText, new LinearLayout.LayoutParams(0, -2, 1));
@@ -917,7 +933,7 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < invitations.length(); i++) {
                         JSONObject room = invitations.getJSONObject(i);
                         String id = room.getString("room");
-                        label("Invitation · " + room.getString("title"));
+                        label("Invitation · " + room.getString("title") + "\nNot available · accept to open chat");
                         LinearLayout actions = dashboardRow();
                         dashboardButton(actions, "Accept", true, () -> call("accept", ignored -> home(), "room", id));
                         dashboardButton(actions, "Decline", false, () -> call("decline", ignored -> home(), "room", id));
@@ -1131,7 +1147,7 @@ public class MainActivity extends Activity {
     private void confirmBackup() {
         new AlertDialog.Builder(this)
                 .setTitle("Back up private chats")
-                .setMessage("This ZIP contains your accessible chats and shared photos. It is not password-protected. Save it somewhere private before the daily chat cleanup.")
+                .setMessage("This ZIP contains your accessible chats and shared photos. It is not password-protected. Save it somewhere private; it stays on your device until you delete it.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Choose location", (dialog, which) -> {
                     String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
@@ -1371,6 +1387,7 @@ public class MainActivity extends Activity {
         });
 
         newestMessage=0;
+        renderedMessageIds.clear();
         activeRoom=room;
         if("group".equals(room.optString("kind"))) roomPresence.setText("Group conversation");
         call("messages",v->{
@@ -1453,6 +1470,7 @@ public class MainActivity extends Activity {
             body.setMaxWidth(getResources().getDisplayMetrics().widthPixels-dp(92));
             body.setTextIsSelectable(true);
             body.setPadding(0,dp(3),0,dp(4));
+            body.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
             bubble.addView(body);
 
             if(m.optBoolean("photo")){
@@ -1460,6 +1478,7 @@ public class MainActivity extends Activity {
                 viewPhoto.setText("View shared photo");
                 viewPhoto.setAllCaps(false);
                 viewPhoto.setTextColor(0xffffedf7);
+                viewPhoto.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
                 bubble.addView(viewPhoto);
                 viewPhoto.setOnClickListener(v -> task(() -> {
                     String data = (String) rpc("photo", args("id", messageId, "room", room.optString("room")));
@@ -1472,6 +1491,7 @@ public class MainActivity extends Activity {
                     image.setAdjustViewBounds(true);
                     image.setMaxHeight(dp(260));
                     image.setImageBitmap((Bitmap) decoded);
+                    image.setOnLongClickListener(imageView -> { showMessageDeleteOptions(room, m, mine); return true; });
                     bubble.addView(image);
                     bubble.removeView(viewPhoto);
                 }));
@@ -1485,8 +1505,10 @@ public class MainActivity extends Activity {
             stamp.setTextSize(11);
             stamp.setGravity(Gravity.END);
             bubble.addView(stamp);
+            bubble.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
             line.addView(bubble,new LinearLayout.LayoutParams(-2,-2));
             messageList.addView(line,lineLayout);
+            if(messageId>0)renderedMessageIds.add(messageId);
             if(messageId>newestMessage)newestMessage=messageId;
         }
         ScrollView viewport = pageScroll;
@@ -1497,6 +1519,28 @@ public class MainActivity extends Activity {
     private void scheduleMessagePoll(long delay) {
         timer.removeCallbacks(messagePoll);
         if (owner && foreground && activeRoom != null) timer.postDelayed(messagePoll, delay);
+    }
+
+    private void showMessageDeleteOptions(JSONObject room, JSONObject message, boolean mine) {
+        java.util.ArrayList<String> options = new java.util.ArrayList<>();
+        options.add("Delete for me");
+        if (mine) options.add("Delete for everyone");
+        new AlertDialog.Builder(this)
+                .setTitle("Delete message or photo?")
+                .setItems(options.toArray(new String[0]), (dialog, which) -> {
+                    String operation = which == 0 ? "delete_for_me" : "delete_for_everyone";
+                    Runnable delete = () -> call(operation, result -> {
+                        if (activeRoom == room) thread(room, null);
+                        status.setText(which == 0 ? "Deleted for you." : "Deleted for everyone.");
+                    }, "room", room.optString("room"), "id", message.optLong("id"));
+                    if ("delete_for_everyone".equals(operation)) {
+                        new AlertDialog.Builder(this)
+                                .setMessage("This will remove the message and its photo for everyone in this conversation.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete", (d, choice) -> delete.run())
+                                .show();
+                    } else delete.run();
+                }).show();
     }
 
     private void pollMessages(){
@@ -1511,7 +1555,30 @@ public class MainActivity extends Activity {
                 JSONArray messages=(JSONArray)rpc("messages",args("room",id));
                 runOnUiThread(()->{
                     if(version!=screen||activeRoom!=room||!owner||!foreground||isDestroyed())return;
-                    try{appendMessages(room,messages,true);}catch(Exception e){error(e);}
+                    try {
+                        boolean removed = false;
+                        java.util.Set<Long> remoteIds = new java.util.HashSet<>();
+                        long oldest = Long.MAX_VALUE;
+                        for (int i = 0; i < messages.length(); i++) {
+                            long messageRowId = messages.getJSONObject(i).optLong("id");
+                            remoteIds.add(messageRowId);
+                            if (messageRowId > 0 && messageRowId < oldest) oldest = messageRowId;
+                        }
+                        for (Long renderedId : new java.util.HashSet<>(renderedMessageIds)) {
+                            if (!remoteIds.contains(renderedId) && (messages.length() < 40 || renderedId >= oldest)) {
+                                removed = true;
+                                break;
+                            }
+                        }
+                        if (removed) {
+                            int scrollY = pageScroll == null ? 0 : pageScroll.getScrollY();
+                            messageList.removeAllViews();
+                            renderedMessageIds.clear();
+                            newestMessage = 0;
+                            appendMessages(room, messages, false);
+                            if (pageScroll != null) pageScroll.post(() -> pageScroll.scrollTo(0, Math.min(scrollY, pageScroll.getChildAt(0).getHeight())));
+                        } else appendMessages(room,messages,true);
+                    } catch(Exception e){error(e);}
                     scheduleMessagePoll(5000);
                 });
             }catch(Exception e){
@@ -1609,6 +1676,10 @@ public class MainActivity extends Activity {
             page("Privacy Chat subscription");
             label("Start: "+displayValue(a,"start")+"   End: "+displayValue(a,"end"));
             label(a.optBoolean("active") ? "Subscription active" : "Subscription inactive");
+            if (!a.optBoolean("active")) {
+                label("Chat access requires an active subscription. Renewal is currently unavailable in this Play build.");
+                button("Support / help", this::support);
+            }
             showTrialOption(a);
             button("Refresh access",this::home);
             button("Request account deletion",this::openDeletionRequest);
@@ -1616,6 +1687,7 @@ public class MainActivity extends Activity {
             return;
         }
         page("Privacy Chat subscription");label("Loading current price and payment requests…");
+        button("Retry", () -> subscription(a));
         task(()->{
             JSONObject data=new JSONObject();
             data.put("requests",paymentRequests());
@@ -1659,7 +1731,9 @@ public class MainActivity extends Activity {
                 });
             }
             if(open==null){
-                button("Create UPI payment request",()->{
+                String purchaseLabel = a.optBoolean("active") ? "Create UPI payment request"
+                        : (a.isNull("end") ? "Add subscription" : "Renew subscription") + " · " + price(finalPrice);
+                button(purchaseLabel,()->{
                     if(!online()){status.setText("Connect to the internet to request payment.");return;}
                     task(this::createPaymentRequest,v->{status.setText("Payment request created. Current offer is saved for this payment.");subscription(a);});
                 });
