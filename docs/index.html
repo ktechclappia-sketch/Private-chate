@@ -71,6 +71,7 @@
     <section id="pricing" class="view" hidden>
       <div class="section-head"><h2>Subscription pricing & offer</h2></div>
       <p class="explain">Set the monthly price and a fixed rupee discount. Users see the offer and final amount before paying. New payment requests keep a snapshot of the price that was active when they were created.</p>
+      <p id="pricing-unavailable" class="explain" hidden>Pricing changes and offers are unavailable on the current server.</p>
       <form id="pricing-form" class="pricing-form">
         <label>Monthly price (₹)<input id="pricing-monthly" type="number" min="1" max="100000" step="1" required></label>
         <label>Discount (₹)<input id="pricing-discount" type="number" min="0" step="1" value="0" required></label>

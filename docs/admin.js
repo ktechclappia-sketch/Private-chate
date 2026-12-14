@@ -157,9 +157,13 @@ async function load(expected) {
     api('/rest/v1/rpc/privacy_admin_report',{},bearer),
     api('/rest/v1/rpc/privacy_payment_request_action',{op:'admin_pending',args:{}},bearer),
     api('/rest/v1/rpc/privacy_payment_request_action',{op:'pricing_get',args:{}},bearer)
+      .catch(error => {
+        if (error.httpStatus === 400 && error.message === 'Action unavailable') return null;
+        throw error;
+      })
   ]);
   if(expected!==generation) return;
-  if(!fresh || !fresh.summary || !Array.isArray(fresh.users) || !Array.isArray(fresh.payments) || !Array.isArray(fresh.monthly) || !Array.isArray(requests) || !currentPricing)
+  if(!fresh || !fresh.summary || !Array.isArray(fresh.users) || !Array.isArray(fresh.payments) || !Array.isArray(fresh.monthly) || !Array.isArray(requests))
     throw new Error('The server returned an incomplete admin report.');
   report=fresh;paymentRequests=requests;pricing=currentPricing;
   renderMetrics();renderUsers();renderRequests();renderPayments();renderMonthly();renderPricing();
@@ -283,6 +287,8 @@ function renderRequests() {
   }),'No pending payment requests.');
 }
 function renderPricing() {
+  byId('pricing-form').hidden = !pricing;
+  byId('pricing-unavailable').hidden = Boolean(pricing);
   if(!pricing)return;
   byId('pricing-monthly').value=String(Number(pricing.monthly_amount_paise||10000)/100);
   byId('pricing-discount').value=String(Number(pricing.discount_paise||0)/100);
