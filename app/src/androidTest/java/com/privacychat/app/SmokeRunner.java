@@ -82,7 +82,7 @@ public class SmokeRunner extends Instrumentation {
         check(activity.isDestroyed(),"Activity must be destroyed before the next launch");
     }
     private TextView find(View view,String text){
-        if(view instanceof TextView){TextView v=(TextView)view;if(text.contentEquals(v.getText())||(v.getHint()!=null&&text.contentEquals(v.getHint())))return v;}
+        if(view instanceof TextView){TextView v=(TextView)view;if(text.contentEquals(v.getText())||(v.getHint()!=null&&text.contentEquals(v.getHint()))||(v.getContentDescription()!=null&&text.contentEquals(v.getContentDescription())))return v;}
         if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){
             TextView match=find(group.getChildAt(i),text);if(match!=null)return match;
         }}
@@ -168,9 +168,9 @@ public class SmokeRunner extends Instrumentation {
                     "Screenshots allowed in full chat");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
             waitFor(a,"Conversations",30000);
-            click(a,"Test group\nGroup chat");waitFor(a,"Send",30000);check(visible(a,"Private conversation"),"Unique conversation header");fill(a,"Write a message…","Android UI message");click(a,"Send");
+            click(a,"Test group\nGroup chat");waitFor(a,"Voice message",30000);check(visible(a,"Private conversation"),"Unique conversation header");fill(a,"Message","Android UI message");click(a,"Send message");
             waitFor(a,"Android UI message",30000);runOnMainSync(a::onBackPressed);waitFor(a,"Conversations",30000);
-            click(a,"Test group\nGroup chat");waitFor(a,"Send",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
+            click(a,"Test group\nGroup chat");waitFor(a,"Voice message",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
 
             // The server fixture changes while the member view is still open; no tap/refresh.
             FixtureActivity.enabled=false;FixtureActivity.active=false;
