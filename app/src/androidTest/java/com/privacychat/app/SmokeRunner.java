@@ -126,7 +126,7 @@ public class SmokeRunner extends Instrumentation {
             waitFor(login,"Device registration failed. Check your connection and sign in again.",30000);
             check(vault.load()==null && !visible(login,"Unlock"),"Registration failure blocks session");
             finishAndWait(login);
-            vault.save(new JSONObject().put("user",new JSONObject().put("id",id)).put("refresh_token","fixture-token").put(MainActivity.DEVICE_REGISTERED,true));
+            vault.save(new JSONObject().put("user",new JSONObject().put("id",id).put("email","fixture@example.invalid")).put("refresh_token","fixture-token").put(MainActivity.DEVICE_REGISTERED,true));
             check(new SessionVault(app).load().getString("refresh_token").equals("fixture-token"),"Keystore restore");
             check(!app.getSharedPreferences("session_v1",0).getAll().toString().contains("fixture-token"),"Ciphertext persistence");
 
@@ -153,6 +153,11 @@ public class SmokeRunner extends Instrumentation {
             check(visible(a,"Unlock"), "Relaunch opens secret prompt directly");
             check(!visible(a,"Set your two PINs") && !visible(a,"Sign in"),
                     "Session and one-time password setup survive relaunch");
+            click(a,"Forgot PIN");fill(a,"Account password","fixture-password");
+            fill(a,"New full chat PIN","2222");fill(a,"New second PIN","3333");
+            click(a,"Verify account and replace PINs");
+            waitFor(a,"Account verification failed. No PIN was changed.",30000);
+            click(a,"Cancel");
             unlock(a,"1111");waitFor(a,"Incorrect password",30000);
             check(!visible(a,"4-digit password (second field)"),"Entry shows one PIN field");
             unlock(a,"9876");
@@ -166,7 +171,18 @@ public class SmokeRunner extends Instrumentation {
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
             waitFor(a,"Conversations",30000);
             click(a,"Test group\nGroup chat");waitFor(a,"Send",30000);check(visible(a,"Private conversation"),"Unique conversation header");fill(a,"Write a message…","Android UI message");click(a,"Send");
-            waitFor(a,"Android UI message",30000);runOnMainSync(a::onBackPressed);waitFor(a,"Conversations",30000);
+            waitFor(a,"Android UI message",30000);
+            click(a,"Search");fill(a,"Search text","ui MESSAGE");click(a,"Find");
+            waitFor(a,"1 matching messages",30000);
+            click(a,"Back to chat");waitFor(a,"Android UI message",30000);
+            runOnMainSync(()->find(a.getWindow().getDecorView(),"Android UI message").performLongClick());
+            click(a,"Reply");waitFor(a,"Send",30000);
+            runOnMainSync(()->check(find(a.getWindow().getDecorView(),"Write a message…").getText().toString().contains("> Android UI message"),"Reply quote"));
+            waitFor(a,"Android UI message",30000);
+            runOnMainSync(()->find(a.getWindow().getDecorView(),"Android UI message").performLongClick());
+            click(a,"Forward text");click(a,"Forward to Test group");click(a,"Send forwarded text");
+            waitFor(a,"Send",30000);
+            runOnMainSync(a::onBackPressed);waitFor(a,"Conversations",30000);
             click(a,"Test group\nGroup chat");waitFor(a,"Send",30000);click(a,"Members");waitFor(a,"Remove member@example.invalid",30000);
 
             // The server fixture changes while the member view is still open; no tap/refresh.

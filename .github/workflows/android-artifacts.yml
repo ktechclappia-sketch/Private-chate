@@ -58,6 +58,11 @@ jobs:
             echo "Release signing secrets are incomplete; refusing a partial signing configuration."
             exit 1
           fi
+      - name: Chat text helper tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/chat-text-test"
+          javac -d "$RUNNER_TEMP/chat-text-test" app/src/main/java/com/privacychat/app/ChatTextTools.java tests/java/com/privacychat/app/ChatTextToolsTest.java
+          java -cp "$RUNNER_TEMP/chat-text-test" com.privacychat.app.ChatTextToolsTest
       - name: Build APKs and Play bundle
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -90,7 +95,7 @@ jobs:
           fi
           signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           mkdir -p "$RUNNER_TEMP/privacychat-upgrade"
-          output="$RUNNER_TEMP/privacychat-upgrade/Privacy-Chat-User-0.4.9-QA-Update.apk"
+          output="$RUNNER_TEMP/privacychat-upgrade/Privacy-Chat-User-0.4.10-QA-Update.apk"
           "$signer" sign --ks "$ANDROID_KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out "$output" app/build/outputs/apk/user/debug/app-user-debug.apk
           "$signer" verify --print-certs "$output" > "$RUNNER_TEMP/privacychat-qa-cert.txt"
           if ! grep -Fiq "bbc61b0ebed8169a759c17a9e2900ccc9abd410e3c9289044ffc248a31266553" "$RUNNER_TEMP/privacychat-qa-cert.txt"; then
@@ -102,7 +107,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.qa_upgrade.outputs.ready == 'true'
         with:
-          name: Privacy-Chat-User-0.4.9-Verified-QA-Key-Candidate
+          name: Privacy-Chat-User-0.4.10-Verified-QA-Key-Candidate
           path: ${{ runner.temp }}/privacychat-upgrade/*.apk
           if-no-files-found: error
           retention-days: 30

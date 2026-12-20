@@ -17,8 +17,15 @@ final class SecretStore {
   return true;
  }
  synchronized void configure(char[] owner,char[] restricted,boolean upgrade)throws Exception{
+  savePins(owner,restricted,upgrade,false);
+ }
+ // MainActivity calls this only after fresh cloud authentication for the same account.
+ synchronized void replaceAfterReauthentication(char[] owner,char[] restricted)throws Exception{
+  savePins(owner,restricted,false,true);
+ }
+ private void savePins(char[] owner,char[] restricted,boolean upgrade,boolean recovery)throws Exception{
  try{
- if(usesPins()||configured()!=upgrade)throw new IllegalStateException("Lock setup has changed");
+ if(recovery ? !configured() : (usesPins()||configured()!=upgrade))throw new IllegalStateException("Lock setup has changed");
  if(!validPin(owner)||!validPin(restricted))throw new IllegalArgumentException("Enter exactly four digits for each PIN");
  if(Arrays.equals(owner,restricted))throw new IllegalArgumentException("PINs must differ");
  String a=SecretVerifier.create(owner),b=SecretVerifier.create(restricted);
@@ -39,3 +46,4 @@ final class SecretStore {
  }finally{Arrays.fill(password,'\0');}
  }
 }
+

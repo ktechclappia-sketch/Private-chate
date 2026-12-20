@@ -482,6 +482,7 @@ public class MainActivity extends Activity {
             portrait("Privacy Chat", 184);
             EditText input = lightEntryField(pinField("4-digit password"));
             dashboardButton(root, "Unlock", true, () -> unlockWithField(secrets, input));
+            dashboardButton(root, "Forgot PIN", false, () -> recoverLocalPins(secrets));
             dashboardButton(root, "Sign out", false, this::logout);
             return;
         }
@@ -491,6 +492,50 @@ public class MainActivity extends Activity {
         dashboardButton(root, "Unlock", true, () -> unlockWithField(secrets, input));
         button("Sign out",this::logout);
     }
+    private void recoverLocalPins(SecretStore secrets) {
+        if(session==null || unlocked) return;
+        final String userId=uid();
+        final String email=session.optJSONObject("user").optString("email","");
+        lightEntryPage();
+        if(email.isEmpty()){
+            status.setText("Account email unavailable. Sign out and sign in again.");
+            button("Back",this::lock);return;
+        }
+        status.setText("Recover chat PINs using your existing account password. No PIN is reset without fresh account authentication.");
+        EditText accountPassword=lightEntryField(field("Account password",129));
+        EditText full=lightEntryField(pinField("New full chat PIN"));
+        EditText restricted=lightEntryField(pinField("New second PIN"));
+        button("Verify account and replace PINs", () -> {
+            if(busy)return;
+            final String password=accountPassword.getText().toString();
+            final char[] a=full.getText().toString().toCharArray();
+            final char[] b=restricted.getText().toString().toCharArray();
+            accountPassword.setText("");full.setText("");restricted.setText("");
+            task(() -> {
+                try {
+                    if(password.isEmpty()||!new String(a).matches("[0-9]{4}")||!new String(b).matches("[0-9]{4}")||java.util.Arrays.equals(a,b))
+                        throw new Exception("Enter your account password and two different four-digit PINs.");
+                    JSONObject fresh=authenticateAccount(email,password,false);
+                    JSONObject account=fresh.optJSONObject("user");
+                    if(account==null||!userId.equals(account.optString("id"))||
+                            fresh.optString("access_token").isEmpty()||fresh.optString("refresh_token").isEmpty())
+                        throw new Exception("Account verification failed. No PIN was changed.");
+                    synchronized(this){
+                        if(session==null||!userId.equals(uid()))throw new Exception("Account changed. Try again.");
+                        registerDevice(fresh.getString("access_token"));
+                        fresh.put(DEVICE_REGISTERED,true);
+                        vault.save(fresh);session=fresh;
+                        secrets.replaceAfterReauthentication(a,b);
+                    }
+                    return null;
+                } finally {
+                    java.util.Arrays.fill(a,'\0');java.util.Arrays.fill(b,'\0');
+                }
+            }, ignored -> lock());
+        });
+        button("Cancel",this::lock);
+    }
+
     private void modelPhotoScreen() {
         page("private chate");
         pageScroll.setBackgroundColor(0xffffe4ef);
@@ -1306,6 +1351,10 @@ public class MainActivity extends Activity {
     }
 
     private void thread(JSONObject room,Long before){
+        thread(room,before,"");
+    }
+    private void thread(JSONObject room,Long before,String initialDraft){
+        if (!owner) return;
         String id=room.optString("room");
         String title=room.optString("title","Chat");
         conversationPage("Conversation");
@@ -1351,10 +1400,14 @@ public class MainActivity extends Activity {
         LinearLayout navigation=dashboardRow();
         dashboardButton(navigation,"Members",false,()->members(room));
         dashboardButton(navigation,"Refresh",false,()->thread(room,null));
+        dashboardButton(navigation,"Search",false,()->searchMessages(room));
         conversationMessagesViewport();
 
         EditText body=field("Write a message…",android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         body.setMaxLines(3);
+        body.setText(initialDraft);
+        body.setSelection(body.length());
+        body.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4000)});
         LinearLayout composer=dashboardRow();
         dashboardButton(composer,"Chats",false,this::home);
         dashboardButton(composer,"Photo",false,()->{
@@ -1365,6 +1418,7 @@ public class MainActivity extends Activity {
         });
         dashboardButton(composer, "Send", true, () -> {
             String draft = body.getText().toString();
+            if (draft.trim().isEmpty()) { status.setText("Enter a message."); return; }
             call("send", result -> {
                 if (draft.contentEquals(body.getText())) body.setText("");
                 boolean queued = result instanceof JSONObject && ((JSONObject) result).optBoolean("queued");
@@ -1461,7 +1515,7 @@ public class MainActivity extends Activity {
             body.setMaxWidth(getResources().getDisplayMetrics().widthPixels-dp(92));
             body.setTextIsSelectable(true);
             body.setPadding(0,dp(3),0,dp(4));
-            body.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
+            body.setOnLongClickListener(v -> { showMessageActions(room, m, mine); return true; });
             bubble.addView(body);
 
             if(m.optBoolean("photo")){
@@ -1469,7 +1523,7 @@ public class MainActivity extends Activity {
                 viewPhoto.setText("View shared photo");
                 viewPhoto.setAllCaps(false);
                 viewPhoto.setTextColor(0xffffedf7);
-                viewPhoto.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
+                viewPhoto.setOnLongClickListener(v -> { showMessageActions(room, m, mine); return true; });
                 bubble.addView(viewPhoto);
                 viewPhoto.setOnClickListener(v -> task(() -> {
                     String data = (String) rpc("photo", args("id", messageId, "room", room.optString("room")));
@@ -1482,7 +1536,7 @@ public class MainActivity extends Activity {
                     image.setAdjustViewBounds(true);
                     image.setMaxHeight(dp(260));
                     image.setImageBitmap((Bitmap) decoded);
-                    image.setOnLongClickListener(imageView -> { showMessageDeleteOptions(room, m, mine); return true; });
+                    image.setOnLongClickListener(imageView -> { showMessageActions(room, m, mine); return true; });
                     bubble.addView(image);
                     bubble.removeView(viewPhoto);
                 }));
@@ -1496,7 +1550,7 @@ public class MainActivity extends Activity {
             stamp.setTextSize(11);
             stamp.setGravity(Gravity.END);
             bubble.addView(stamp);
-            bubble.setOnLongClickListener(v -> { showMessageDeleteOptions(room, m, mine); return true; });
+            bubble.setOnLongClickListener(v -> { showMessageActions(room, m, mine); return true; });
             line.addView(bubble,new LinearLayout.LayoutParams(-2,-2));
             messageList.addView(line,lineLayout);
             if(messageId>0)renderedMessageIds.add(messageId);
@@ -1512,26 +1566,96 @@ public class MainActivity extends Activity {
         if (owner && foreground && activeRoom != null) timer.postDelayed(messagePoll, delay);
     }
 
-    private void showMessageDeleteOptions(JSONObject room, JSONObject message, boolean mine) {
-        java.util.ArrayList<String> options = new java.util.ArrayList<>();
-        options.add("Delete for me");
-        if (mine) options.add("Delete for everyone");
-        new AlertDialog.Builder(this)
-                .setTitle("Delete message or photo?")
-                .setItems(options.toArray(new String[0]), (dialog, which) -> {
-                    String operation = which == 0 ? "delete_for_me" : "delete_for_everyone";
-                    Runnable delete = () -> call(operation, result -> {
-                        if (activeRoom == room) thread(room, null);
-                        status.setText(which == 0 ? "Deleted for you." : "Deleted for everyone.");
-                    }, "room", room.optString("room"), "id", message.optLong("id"));
-                    if ("delete_for_everyone".equals(operation)) {
-                        new AlertDialog.Builder(this)
-                                .setMessage("This will remove the message and its photo for everyone in this conversation.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete", (d, choice) -> delete.run())
-                                .show();
-                    } else delete.run();
-                }).show();
+    private void showMessageActions(JSONObject room, JSONObject message, boolean mine) {
+        if (!owner || activeRoom != room) return;
+        String original = message.optString("body", "");
+        page("Message actions");
+        label(original.isEmpty() ? "Shared photo" : original);
+        button("Reply", () -> thread(room, null, ChatTextTools.reply(original)));
+        if (!original.trim().isEmpty() && !message.optBoolean("photo")) {
+            button("Forward text", () -> forwardMessage(room, original));
+        }
+        button("Delete for me", () -> confirmMessageDelete(room, message, false));
+        if (mine) button("Delete for everyone", () -> confirmMessageDelete(room, message, true));
+        button("Cancel", () -> thread(room, null));
+    }
+
+    private void confirmMessageDelete(JSONObject room, JSONObject message, boolean everyone) {
+        if (!owner) return;
+        page("Confirm deletion");
+        label(everyone ? "Remove this message and its photo for everyone?" : "Hide this message for your account?");
+        button("Delete", () -> call(everyone ? "delete_for_everyone" : "delete_for_me",
+                result -> thread(room, null), "room", room.optString("room"), "id", message.optLong("id")));
+        button("Cancel", () -> thread(room, null));
+    }
+
+    private void forwardMessage(JSONObject source, String original) {
+        if (!owner) return;
+        page("Forward text");
+        label("Choose a conversation. Only accepted conversations are listed.");
+        button("Cancel", () -> thread(source, null));
+        call("rooms", value -> {
+            JSONArray rooms = (JSONArray)value;
+            for (int i=0;i<rooms.length();i++) {
+                JSONObject target=rooms.getJSONObject(i);
+                if (!target.optBoolean("accepted")) continue;
+                button("Forward to " + target.optString("title","Chat"), () -> {
+                    if (!owner) return;
+                    page("Confirm forward");
+                    label("Send to " + target.optString("title","Chat") + "?");
+                    label(original);
+                    button("Send forwarded text", () -> call("send", result -> thread(target,null),
+                            "room",target.optString("room"),"body",original,
+                            "client_id",java.util.UUID.randomUUID().toString()));
+                    button("Cancel", () -> forwardMessage(source,original));
+                });
+            }
+        });
+    }
+
+    private void searchMessages(JSONObject room) {
+        if (!owner) return;
+        page("Search messages");
+        label("Search up to 200 recent messages in this conversation.");
+        EditText query=field("Search text",android.text.InputType.TYPE_CLASS_TEXT);
+        LinearLayout results=new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        button("Find", () -> {
+            String needle=query.getText().toString().trim();
+            if (needle.isEmpty()) { status.setText("Enter search text."); return; }
+            results.removeAllViews();
+            task(() -> {
+                JSONArray matches=new JSONArray();
+                Long before=null;
+                for(int page=0;page<5;page++){
+                    JSONArray rows=(JSONArray)rpc("messages",args("room",room.optString("room"),"before",before));
+                    long oldest=Long.MAX_VALUE;
+                    for(int i=rows.length()-1;i>=0;i--){
+                        JSONObject row=rows.getJSONObject(i);
+                        long id=row.optLong("id");
+                        if(id>0)oldest=Math.min(oldest,id);
+                        if(ChatTextTools.matches(row.optString("body"),needle))matches.put(row);
+                    }
+                    if(rows.length()<40||oldest==Long.MAX_VALUE||(before!=null&&oldest>=before))break;
+                    before=oldest;
+                }
+                return matches;
+            }, value -> {
+                JSONArray matches=(JSONArray)value;
+                if(matches.length()==0) { status.setText("No matching text in the searched messages."); return; }
+                status.setText(matches.length()+" matching messages");
+                for(int i=0;i<matches.length();i++){
+                    JSONObject row=matches.getJSONObject(i);
+                    TextView item=new TextView(this);
+                    item.setText(row.optString("sent_at")+" · "+row.optString("body"));
+                    item.setTextColor(0xffffedf7);
+                    item.setPadding(dp(8),dp(8),dp(8),dp(8));
+                    results.addView(item);
+                }
+            });
+        });
+        button("Back to chat", () -> thread(room,null));
+        root.addView(results,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private void pollMessages(){
