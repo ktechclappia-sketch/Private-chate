@@ -154,18 +154,14 @@ public class SmokeRunner extends Instrumentation {
                     "Session and one-time password setup survive relaunch");
             unlock(a,"1111");waitFor(a,"Incorrect password",30000);
             unlock(a,"9876");
-            click(a,"Weekend plans\nShall we meet on Sunday?");
-            fill(a,"Message","Local reply");
-            click(a,"Send");
-            waitFor(a,"Local reply",30000);
-            runOnMainSync(a::onBackPressed);
-            waitFor(a,"Conversations",30000);
-            check(!visible(a,"Test group\nGroup chat"),"Second PIN must not reveal private chats");
+            waitFor(a,"Lock",30000);
+            check(!visible(a,"Conversations") && !visible(a,"Weekend plans") &&
+                    !visible(a,"Test group\nGroup chat"),"Second PIN must not reveal conversations");
             click(a,"Lock");
             FixtureActivity.enabled=true;FixtureActivity.active=true;FixtureActivity.tester=true;
             unlock(a,"0123");waitFor(a,"Active",30000);
-            check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0,
-                    "Screenshots allowed in full chat");
+            check((a.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                    "Private screen protected against screenshots");
             check(!visible(a,"Review UPI payments"),"Tester has no approval control");
             waitFor(a,"Conversations",30000);
             click(a,"Test group\nGroup chat");waitFor(a,"Voice message",30000);check(visible(a,"Private conversation"),"Unique conversation header");fill(a,"Message","Android UI message");click(a,"Send message");
@@ -188,8 +184,8 @@ public class SmokeRunner extends Instrumentation {
             FixtureActivity.admin=true;FixtureActivity.active=true;click(a,"Refresh access");
             click(a,"Review UPI payments");waitFor(a,"No pending payments",30000);
             runOnMainSync(()->{callActivityOnPause(a);callActivityOnResume(a);});
-            waitFor(a,"No pending payments",30000);check(!visible(a,"Unlock"),"Temporary pause keeps session unlocked");
-            runOnMainSync(a::onBackPressed);waitFor(a,"Review UPI payments",30000);
+            waitFor(a,"Unlock",30000);check(!visible(a,"No pending payments"),"Backgrounding locks private content");
+            unlock(a,"0123");waitFor(a,"Review UPI payments",30000);
             runOnMainSync(a::onBackPressed);waitFor(a,"Unlock",30000);
             unlock(a,"0123");waitFor(a,"Review UPI payments",30000);
             click(a,"Lock");waitFor(a,"Unlock",30000);click(a,"Sign out");waitFor(a,"Sign in",30000);check(vault.load()==null,"Sign-out clears vault");
@@ -198,3 +194,4 @@ public class SmokeRunner extends Instrumentation {
         } catch(Throwable e){android.util.Log.e("PrivacyChatQA","Instrumentation failure",e);result.putString("failure",e.toString());finish(Activity.RESULT_CANCELED,result);}
     }
 }
+

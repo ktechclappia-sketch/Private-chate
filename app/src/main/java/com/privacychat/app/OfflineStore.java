@@ -115,14 +115,6 @@ final class OfflineStore extends SQLiteOpenHelper {
     boolean hasFreshActiveAccess(String user) {
         try { cachedAccess(user); return true; } catch(Exception ignored) { return false; }
     }
-    void applyDailyRetention(String user) throws Exception {
-        String today=LocalDate.now(ZoneId.of("Asia/Kolkata")).toString();
-        String previous=get(user,"meta","","retention_day");
-        if (!today.equals(previous)) {
-            getWritableDatabase().delete("cache","user_id=? AND kind IN ('messages','photo')",new String[]{user});
-            put(user,"meta","","retention_day",today);
-        }
-    }
     void saveRooms(String user,JSONArray rooms) throws Exception { put(user,"rooms","","all",rooms.toString()); }
     JSONArray cachedRooms(String user) throws Exception {
         String raw=get(user,"rooms","","all");

@@ -56,7 +56,8 @@ public class MainActivity extends Activity {
     private boolean pinkUserDashboard;
     private boolean busy, foreground, owner, unlocked, settingSecrets;
     private JSONObject photoRoom;
-    private final java.util.Map<String, java.util.List<String>> localReplies = new java.util.HashMap<>();
+    private Uri deferredPhoto, deferredBackup;
+    private JSONObject deferredPhotoRoom;
     private Uri pendingPaymentProof;
     private String paymentProofRequestId;
     private String accessState;
@@ -74,6 +75,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(null);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setStatusBarColor(0xff180915);
         getWindow().setNavigationBarColor(0xff180915);
         vault = new SessionVault(this);
@@ -122,14 +124,19 @@ public class MainActivity extends Activity {
             lock();
         }
     }
-    @Override protected void onPause(){foreground=false; super.onPause();}
+    @Override protected void onPause(){
+        foreground=false;
+        // Invalidate pending UI callbacks before another app can cover this window.
+        if (session != null && (unlocked || (busy && !settingSecrets))) lock();
+        super.onPause();
+    }
     @Override protected void onDestroy(){timer.removeCallbacksAndMessages(null);queue.shutdown();super.onDestroy();}
     @Override public void onUserInteraction(){super.onUserInteraction();armTimer();}
     private void armTimer(){timer.removeCallbacks(lockTimer);}
     @Override public void onBackPressed(){
         if (unlocked) {
             if (!"private chate".equals(currentPageTitle)) {
-                if (owner) home(); else localChatHome();
+                if (owner) home(); else modelPhotoScreen();
                 return;
             }
             lock();
@@ -285,7 +292,6 @@ public class MainActivity extends Activity {
         return session.getString("access_token");
     }
     private void logout(){
-        localReplies.clear();
         String accessToken;
         synchronized(this){accessToken=session==null?"":session.optString("access_token");vault.clear();session=null;}
         if(!accessToken.isEmpty())executeBackground(()->{try{
@@ -295,6 +301,9 @@ public class MainActivity extends Activity {
     }
     private void clearAttachments(){
         photoRoom=null;
+        deferredPhoto=null;
+        deferredPhotoRoom=null;
+        deferredBackup=null;
         pendingPaymentProof=null;
         paymentProofRequestId=null;
     }
@@ -325,7 +334,6 @@ public class MainActivity extends Activity {
     }
 
     private void lock(){
-        localReplies.clear();
         owner=false;unlocked=false;cancelAccessChecks();timer.removeCallbacks(lockTimer);if(session==null){login();return;}
         SecretStore secrets=new SecretStore(this,uid());
         if(!secrets.configured()){
@@ -340,66 +348,24 @@ public class MainActivity extends Activity {
                 char[] x=p.getText().toString().toCharArray();p.setText("");
                 task(()->secrets.unlock(x),v->{int mode=(Integer)v;if(mode==0){status.setText("Incorrect password");return;}
                     if (mode == 1 && !secrets.usesPins()) {setupPins(secrets, true);}
-                    else if(mode==1){owner=true;unlocked=true;armTimer();home();}else{owner=false;unlocked=true;armTimer();clearAttachments();localChatHome();}});
+                    else if(mode==1){owner=true;unlocked=true;armTimer();home();}else{owner=false;unlocked=true;armTimer();clearAttachments();modelPhotoScreen();}});
             });
         }
         button("Sign out",this::logout);
     }
-    private void localChatHome() {
+    private void modelPhotoScreen() {
         page("private chate");
-        pinkUserDashboard = true;
-        pageScroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xffac2269, 0xff961653, 0xff82134f}));
+        pageScroll.setBackgroundColor(0xffffe4ef);
+        ((TextView) root.getChildAt(0)).setVisibility(View.GONE);
+        status.setVisibility(View.GONE);
+        ImageView photo = new ImageView(this);
+        photo.setImageResource(R.drawable.chat_portrait);
+        photo.setContentDescription("Model photo");
+        photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        root.addView(photo, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout navigation = dashboardRow();
         dashboardButton(navigation, "Lock", false, this::lock);
         dashboardButton(navigation, "Sign out", false, this::logout);
-        dashboardSection("Conversations");
-        localChatCard("Weekend plans", "Shall we meet on Sunday?");
-        localChatCard("Shopping list", "I'll check what we need.");
-        localChatCard("Notes to self", "Pick up the parcel tomorrow.");
-    }
-
-    private void localChatCard(String title, String firstMessage) {
-        java.util.List<String> replies = localReplies.get(title);
-        String preview = replies == null || replies.isEmpty()
-                ? firstMessage : replies.get(replies.size() - 1);
-        dashboardButton(root, title + "\n" + preview, false,
-                () -> localChatThread(title, firstMessage));
-    }
-
-    private void localChatThread(String title, String firstMessage) {
-        java.util.List<String> replies = localReplies.computeIfAbsent(title,
-                name -> new java.util.ArrayList<>());
-        conversationPage(title);
-        conversationMessagesViewport();
-        addLocalMessage(firstMessage, false);
-        for (String reply : replies) addLocalMessage(reply, true);
-        EditText draft = field("Message", android.text.InputType.TYPE_CLASS_TEXT);
-        LinearLayout actions = dashboardRow();
-        dashboardButton(actions, "Chats", false, this::localChatHome);
-        dashboardButton(actions, "Send", true, () -> {
-            String message = draft.getText().toString().trim();
-            if (message.isEmpty()) return;
-            replies.add(message);
-            addLocalMessage(message, true);
-            draft.setText("");
-            ScrollView viewport = pageScroll;
-            viewport.post(() -> viewport.fullScroll(View.FOCUS_DOWN));
-        });
-    }
-
-    private void addLocalMessage(String message, boolean sent) {
-        TextView bubble = new TextView(this);
-        bubble.setText(message);
-        bubble.setTextSize(16);
-        bubble.setTextColor(0xffffedf7);
-        bubble.setPadding(dp(12), dp(8), dp(12), dp(8));
-        bubble.setMaxWidth(getResources().getDisplayMetrics().widthPixels - dp(92));
-        bubble.setBackground(panel(sent ? 0xff8f1b58 : 0xff35162c, 0xffa44775, 16));
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-2, -2);
-        layout.gravity = sent ? Gravity.END : Gravity.START;
-        layout.bottomMargin = dp(8);
-        messageList.addView(bubble, layout);
     }
 
     private boolean online() {
@@ -415,7 +381,6 @@ public class MainActivity extends Activity {
     protected Object rpc(String op,JSONObject input)throws Exception{
         String user = uid();
         if (!online()) {
-            offlineStore.applyDailyRetention(user);
             if ("access".equals(op)) return offlineStore.cachedAccess(user);
             if ("rooms".equals(op)) return offlineStore.cachedRooms(user);
             if ("messages".equals(op)) {
@@ -437,7 +402,6 @@ public class MainActivity extends Activity {
         Object value = new JSONTokener(result).nextValue();
         if ("access".equals(op) && value instanceof JSONObject) {
             offlineStore.saveAccess(user, (JSONObject) value);
-            offlineStore.applyDailyRetention(user);
         } else if ("rooms".equals(op) && value instanceof JSONArray) {
             offlineStore.saveRooms(user, (JSONArray) value);
         } else if ("messages".equals(op) && value instanceof JSONArray) {
@@ -732,6 +696,7 @@ public class MainActivity extends Activity {
                 return;
             }
             if (!access.getBoolean("active")) {
+                clearAttachments();
                 subscription(access);
                 return;
             }
@@ -740,7 +705,8 @@ public class MainActivity extends Activity {
             String endDate=displayValue(access,"end");
             label(admin ? "Admin" : "—".equals(endDate) ? "Active" : "Active until " + endDate);
             if (!online()) label("Offline mode · saved conversations and photos are available. New messages will sync when connected.");
-            label("Chats and photos are cleared daily after 12:00 AM IST. Save a backup before midnight.");
+            label("Chat backups are optional. Export only to a private location.");
+            if (showDeferredAttachment()) return;
             dashboardSection("Conversations");
             LinearLayout chatActions = dashboardRow();
             dashboardButton(chatActions, "New chat", true, () -> entry(false));
@@ -798,7 +764,7 @@ public class MainActivity extends Activity {
     private void confirmBackup() {
         new AlertDialog.Builder(this)
                 .setTitle("Back up private chats")
-                .setMessage("This ZIP contains your accessible chats and shared photos. It is not password-protected. Save it somewhere private before the daily chat cleanup.")
+                .setMessage("This ZIP contains your accessible chats and shared photos. It is not password-protected. Save it somewhere private.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Choose location", (dialog, which) -> {
                     String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
@@ -1368,22 +1334,45 @@ public class MainActivity extends Activity {
         if (req == 17) {
             JSONObject room = photoRoom;
             photoRoom = null;
-            if (owner && room != null && room == activeRoom && result == RESULT_OK && data != null) {
-                Uri selected = data.getData();
-                if (selected != null) sendSelectedPhoto(room, selected);
+            if (room != null && session != null && result == RESULT_OK && data != null
+                    && data.getData() != null) {
+                deferredPhotoRoom = room;
+                deferredPhoto = data.getData();
+                if (owner) home();
             }
             return;
         }
-        if(result!=RESULT_OK||data==null)return;
+        if(result!=RESULT_OK||data==null||session==null)return;
         if(req==18){pendingPaymentProof=data.getData();status.setText("Unlock and reopen the payment request to submit the attached screenshot.");}
-        else if(req==19){
-            Uri destination=data.getData();
-            task(()->exportBackup(destination), value->{
-                JSONObject summary=(JSONObject)value;
-                Toast.makeText(this,"Backup saved · "+summary.optInt("messages")+" messages · "+summary.optInt("photos")+" photos",Toast.LENGTH_LONG).show();
-                status.setText("Backup saved to the selected location.");
-            });
+        else if(req==19 && data.getData()!=null){
+            deferredBackup=data.getData();
+            if (owner) home();
         }
+    }
+
+    // File pickers background the activity. Require a new full PIN and active
+    // subscription, then an explicit confirmation before sending/exporting.
+    private boolean showDeferredAttachment() {
+        if (!owner) return false;
+        final Uri photo = deferredPhoto, backup = deferredBackup;
+        final JSONObject room = deferredPhotoRoom;
+        if (photo == null && backup == null) return false;
+        deferredPhoto = null; deferredPhotoRoom = null; deferredBackup = null;
+        if (photo != null && room != null) {
+            page("Confirm photo");
+            label("Send the selected photo to " + room.optString("title", "conversation") + "?");
+            button("Send selected photo", () -> sendSelectedPhoto(room, photo));
+        } else if (backup != null) {
+            page("Confirm backup");
+            label("Export your private chats to the selected file?");
+            button("Export backup", () -> task(() -> exportBackup(backup), value -> {
+                JSONObject summary=(JSONObject)value;
+                Toast.makeText(this,"Backup saved · "+summary.optInt("messages")+" messages",Toast.LENGTH_LONG).show();
+                home();
+            }));
+        } else return false;
+        button("Cancel", this::home);
+        return true;
     }
     private String photo(Uri uri)throws Exception{
         BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;
@@ -1399,7 +1388,7 @@ public class MainActivity extends Activity {
         task(() -> rpc("send", args("room", room.optString("room"), "photo", photo(uri),
                 "client_id", clientId)), result -> {
             boolean queued = result instanceof JSONObject && ((JSONObject) result).optBoolean("queued");
-            if (queued) {
+            if (queued || activeRoom == null) {
                 thread(room, null);
             } else {
                 scheduleMessagePoll(0);
@@ -1509,3 +1498,4 @@ public class MainActivity extends Activity {
         call("payments",v->{JSONArray list=(JSONArray)v;if(list.length()==0)label("No pending payments");for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);label(p.optString("email")+" · ₹100 · "+p.optString("reference"));button("Confirm ₹100 received",()->call("approve",z->reviews(),"id",p.optString("id")));button("Reject",()->call("reject",z->reviews(),"id",p.optString("id")));}});
     }
 }
+
