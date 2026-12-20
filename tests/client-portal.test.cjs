@@ -1,0 +1,41 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const nodes=new Map(),calls=[];
+function node(){return {hidden:false,value:'',textContent:'',children:[],handlers:{},append(v){this.children.push(v)},replaceChildren(){this.children=[];this.textContent=''},querySelector(){return this},addEventListener(name,fn){this.handlers[name]=fn}}}
+const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)},createElement:node};
+const id='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const fetch=async(url,options)=>{
+  calls.push({url,options});
+  let body;
+  if(url.includes('grant_type=password'))body={access_token:'fixture-access',refresh_token:'fixture-refresh',expires_at:Date.now()/1000+3600,user:{id}};
+  else if(url.endsWith('/auth/v1/user'))body={id,email:'fixture@example.invalid',user_metadata:{full_name:'Fixture'}};
+  else if(url.includes('/privacy_subscriptions?'))body=[{starts_at:'2026-12-01T12:00:00Z',ends_at:'2026-12-31T12:00:00Z'}];
+  else if(url.includes('/privacy_payments?'))body=[{amount_paise:10000,status:'approved'}];
+  else if(url.endsWith('/privacy_chat_list_devices'))body=[{device_name:'Phone',platform:'Android'}];
+  else if(url.endsWith('/privacy_request_renewal'))body={status:'requested'};
+  else if(url.includes('/auth/v1/logout'))body=null;
+  else throw Error('unexpected URL '+url);
+  return {ok:true,text:async()=>JSON.stringify(body)};
+};
+const ctx={document,fetch,AbortSignal,Intl,Date,encodeURIComponent,console};
+vm.runInNewContext(fs.readFileSync(require.resolve('../docs/client.js'),'utf8'),ctx);
+const wait=()=>new Promise(resolve=>setImmediate(resolve));
+(async()=>{
+  const get=id=>document.getElementById(id);
+  get('email').value='fixture@example.invalid';get('password').value='fixture-password';
+  get('login-form').handlers.submit({preventDefault(){}});
+  await wait();await wait();
+  assert.equal(get('password').value,'');
+  assert.equal(get('portal').hidden,false);assert.match(get('profile').textContent,/Fixture/);
+  assert.match(get('subscription').textContent,/Start:/);
+  assert.match(get('payments').children[0].textContent,/₹100/);
+  assert.match(get('devices').children[0].textContent,/Phone/);
+  assert.ok(calls.filter(c=>c.url.includes('privacy_payments?')||c.url.includes('privacy_subscriptions?')).every(c=>c.url.includes('user_id=eq.'+id)&&c.options.headers.Authorization==='Bearer fixture-access'));
+  get('renew').handlers.click();await wait();assert.match(get('renewal').textContent,/requested/);
+  get('logout').handlers.click();await wait();
+  assert.equal(get('portal').hidden,true);assert.equal(get('profile').textContent,'');
+  assert.ok(calls.some(c=>c.url.endsWith('/auth/v1/logout?scope=local')));
+  console.log('PASS client portal mock login, own-account reads, payment/device display, renewal request and logout');
+})().catch(e=>{console.error(e);process.exitCode=1});
