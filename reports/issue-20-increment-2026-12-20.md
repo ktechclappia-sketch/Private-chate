@@ -21,8 +21,9 @@ Candidate uses the existing 0.4.8 user flavor from commit 7178d3d88bab5c365df8cb
 | Client portal mock sign-in, own-account data, renewal request and logout | PASS (mock API; live browser/customer account not tested) |
 | Live RLS catalog and direct client grants | PASS |
 | Live trial function catalog: one hour, old duration absent, claim count unchanged | PASS (not elapsed trial test) |
-| Android compile, emulator assertion tests | Pending GitHub Actions run #118 (50638418850) |
-| Existing APK upgrade / original signing | BLOCKED until original QA signing key verified and in-place install test |
+| Android compile, unit tests, lint, APK/AAB build | PASS — GitHub Actions #118 build job 156252813535 |
+| Emulator assertion tests API 29–36 | Pending at last check, run #118 (50638418850) |
+| Existing APK upgrade / original signing | BLOCKED — run #118 logs: Release signing secrets are not configured; Original QA key unavailable; no upgrade artifact. In-place install not tested. |
 | Registration / unique username / no-email verification, PIN recovery | NOT IMPLEMENTED/NOT RUN |
 | One-hour start/expiry on real account, single device, auto-lock | NOT RUN end-to-end |
 | Payment gateway/UPI/approval/duplicate prevention | NOT RUN |
@@ -30,4 +31,4 @@ Candidate uses the existing 0.4.8 user flavor from commit 7178d3d88bab5c365df8cb
 | Admin and client dashboard end-to-end | NOT RUN; client source implemented and mock test passes |
 | Data preservation on upgrade / full RLS cross-user tests | NOT RUN; no destructive SQL performed |
 
-No final APK release, no full QA PASS, no E2EE claim. Complete auth, calling, chat/media, payments, dashboard and release testing remain outstanding. No unrelated project changes.
+No final APK release, no full QA PASS, no E2EE claim. CI build artifacts are not the signed in-place upgrade; do not install them over the existing app. Original QA signing key must be configured through protected GitHub repository Actions secrets, not pasted into chat. Complete auth, calling, chat/media, payments, dashboard and release testing remain outstanding. No unrelated project changes.
