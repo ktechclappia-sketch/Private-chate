@@ -22,13 +22,19 @@ Candidate uses the existing 0.4.8 user flavor from commit 7178d3d88bab5c365df8cb
 | Live RLS catalog and direct client grants | PASS |
 | Live trial function catalog: one hour, old duration absent, claim count unchanged | PASS (not elapsed trial test) |
 | Android compile, unit tests, lint, APK/AAB build | PASS — GitHub Actions #118 build job 156252813535 |
-| Emulator assertion tests API 29–36 | Pending at last check, run #118 (50638418850) |
+| Emulator smoke API 29–36 | PASS — all 8 GitHub Actions jobs in run #118 (50638418850); fixtures, not live cloud accounts |
 | Existing APK upgrade / original signing | BLOCKED — run #118 logs: Release signing secrets are not configured; Original QA key unavailable; no upgrade artifact. In-place install not tested. |
-| Registration / unique username / no-email verification, PIN recovery | NOT IMPLEMENTED/NOT RUN |
+| Device registration failure prevents saving session, full PIN / second PIN, screenshot flag, pause lock | PASS in emulator fixture smoke |
+| New live user registration / unique username / no-email verification, PIN recovery | NOT IMPLEMENTED/NOT RUN |
 | One-hour start/expiry on real account, single device, auto-lock | NOT RUN end-to-end |
-| Payment gateway/UPI/approval/duplicate prevention | NOT RUN |
-| Personal/group chat, photos, video/voice/docs/calls, offline retry, backup | NOT RUN end-to-end; several requested features not implemented |
+| Existing Razorpay Edge checkout and webhook | PASS mocked tests: test mode and discount, altered signature denied, verified capture forwarded |
+| Live payment gateway/UPI/approval/duplicate prevention | NOT RUN |
+| Group UI, fixture text send and member controls | PASS emulator fixture |
+| Live personal/group chats, photos, video/voice/docs/calls, offline retry, backup | NOT RUN end-to-end; several requested features not implemented |
 | Admin and client dashboard end-to-end | NOT RUN; client source implemented and mock test passes |
 | Data preservation on upgrade / full RLS cross-user tests | NOT RUN; no destructive SQL performed |
 
 No final APK release, no full QA PASS, no E2EE claim. CI build artifacts are not the signed in-place upgrade; do not install them over the existing app. Original QA signing key must be configured through protected GitHub repository Actions secrets, not pasted into chat. Complete auth, calling, chat/media, payments, dashboard and release testing remain outstanding. No unrelated project changes.
+
+## Free plan limits checked
+Supabase official pricing and Realtime limits (2026-12-20): 500 MB database, 1 GB object storage, 50 MB maximum upload, 200 concurrent Realtime connections, 2 million messages/month and 100 messages/second. No paid services enabled. Live audio/video and TURN relay infrastructure remain unimplemented; no claim that calling is included free. Sources: https://supabase.com/pricing and https://supabase.com/docs/guides/realtime/limits.
