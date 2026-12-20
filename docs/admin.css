@@ -55,6 +55,10 @@ tbody tr:last-child td{border-bottom:0}
 .pill.good{background:#e1f3e8;color:#24573a}.pill.wait{background:#fff0d8;color:#754706}.pill.off{background:#f4e7e8;color:#773840}
 .explain,.empty{margin:8px 0}
 .history{padding-top:22px;margin-top:16px;border-top:1px solid var(--edge)}
+.pricing-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;max-width:760px;margin-top:16px}
+.pricing-form label{display:grid;gap:5px;font-size:13px;font-weight:620;color:#584550}
+.pricing-form button,.pricing-preview{grid-column:1/-1}
+.pricing-preview{margin:0;color:var(--rose);font-weight:750}
 dialog{width:min(420px,92vw);box-shadow:0 12px 60px #35203233}
 dialog::backdrop{background:#24172182}
 dialog p{margin:10px 0 18px;overflow-wrap:anywhere}

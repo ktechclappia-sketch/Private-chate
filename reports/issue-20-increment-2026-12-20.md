@@ -1,26 +1,31 @@
-# Issue #20 — partial development increment, 2026-12-20
+# Issue #20 partial development and QA — 2026-12-20
 
-Not a production release. Target root Gradle project only: unchanged applicationId com.privacychat.app; debug suffix .test retained; candidate version 0.3.1/code 4. No key generated or replaced. An archived 0.3.0 QA APK in the user's library has manifest package com.privacychat.app.test and an embedded Android Debug certificate (SHA256 de81284456734821df7050c5a774312b35330f7d7ad8aba9e61bb2fc48ede4ec); this is certificate extraction, not a signature verification or evidence of the currently installed APK. Other branches use different IDs, including com.ktechclappia.privacychat and com.ktech.privacychat; do not merge or release until installed APK and signing identity are resolved.
+User confirmed installed APK is Privacy-Chat-User-0.4.8-QA.apk. Its manifest package is com.ktechclappia.privacychat.test, versionCode 12, versionName 0.4.8, embedded signing certificate SHA256 bbc61b0ebed8169a759c17a9e2900ccc9abd410e3c9289044ffc248a31266553. Certificate extraction is not a signature verification. The older archived 0.3.0 QA APK uses com.privacychat.app.test and a different cert; its partial development commit 52efc0af is superseded by the confirmed 0.4.8 source lineage.
 
-## Changes
-- MainActivity opts into FLAG_SECURE, locks on background/pause, invalidates stale UI results, shows bundled model photo rather than fake chats on second PIN, clears pending attachments in restricted mode. System photo/backup pickers defer work until full PIN, active access and explicit confirmation.
-- Removed mandatory daily deletion of the local messages/photo cache. No auto-clear opt-in implementation yet.
-- Updated Android instrumentation assertions to reflect PIN-2, screenshot protection and pause-lock behavior; not executed here.
-- Enabled RLS on existing privacy_chat.message_hidden in Supabase. No direct grants to anon/authenticated, no data deletion, existing postgres-owned SECURITY DEFINER handler unchanged.
+Candidate uses the existing 0.4.8 user flavor from commit 7178d3d88bab5c365df8cb4f5adf0cdecdbdd256, with package unchanged and versionCode 13/versionName 0.4.9. Existing admin flavor retained. Prior audit retained. No signing identity generated or replaced. CI only labels an upgrade artifact if the configured signing certificate matches the installed QA certificate; physical in-place installation remains mandatory before release. No paid plan enabled.
 
-## QA evidence
-| Test | Outcome |
+## Development
+- Light pink welcome with Sign in and New User actions; PIN-only return screen for existing sessions.
+- Second PIN model photo only, FLAG_SECURE, background lock, deferred photo/backup confirmation after full unlock and active subscription.
+- Retain 0.4.8 existing chat, group, payment and dashboard source; no mandatory midnight auto-clear.
+- Live migration 20261220143021: enable RLS on privacy_chat.message_hidden. Existing postgres-owned SECURITY DEFINER handler unchanged, no direct anon/authenticated grants.
+- Live migration 20261220143317: existing privacy_claim_trial() duration changes from 24h to 1h for future eligible claims only. Existing subscriptions, claims, users and payment data unchanged. Candidate attempts server claim on first full PIN unlock when account is eligible and has never had subscription; server retains existing verified email condition and atomic guard. No signup auth conversion yet.
+- Update instrumentation assertions for lock/second PIN/screenshot flags. Preserve existing fixture assertions.
+
+## QA
+| Test | Result |
 |---|---|
-| Java parser on three changed Java sources (JDK compiler parse only) | PASS |
-| node tests/admin-session.test.cjs — unexpired reload, timestamp, 5-hour expiry, token revocation | PASS |
-| Live catalog: message_hidden RLS enabled, direct authenticated SELECT/INSERT/UPDATE/DELETE denied, anonymous SELECT denied | PASS |
-| Android compile / instrumented tests / physical upgrade / original signing | BLOCKED — Android SDK, Gradle, emulator unavailable in current executor; signing identity unverified |
-| Registration and username login, PIN 1/2 UI, auto lock, device login, recovery | NOT RUN |
-| Server one-hour trial and expiry | FAIL REQUIREMENT — existing claim function grants 24 hours for verified customers; no end-to-end new login claim implemented |
-| Payment gateway/UPI, webhook, manual approval, duplication | NOT RUN |
-| Personal/group chat, media/calls, retry, backup | NOT RUN |
-| Admin dashboard end-to-end, client dashboard | NOT RUN; client page currently placeholder |
-| Data preservation | No destructive SQL executed; upgrade retention NOT RUN |
-| Full RLS cross-user isolation | NOT RUN; catalog check above only |
+| Java parser on changed 0.4.8 source and instrumentation | PASS (not Android build) |
+| Existing admin session test | PASS (reload, last activity, five-hour expiry, token revocation) |
+| Live RLS catalog and direct client grants | PASS |
+| Live trial function catalog: one hour, old duration absent, claim count unchanged | PASS (not elapsed trial test) |
+| Android compile, emulator assertion tests | Pending GitHub Actions |
+| Existing APK upgrade / original signing | BLOCKED until original QA signing key verified and in-place install test |
+| Registration / unique username / no-email verification, PIN recovery | NOT IMPLEMENTED/NOT RUN |
+| One-hour start/expiry on real account, single device, auto-lock | NOT RUN end-to-end |
+| Payment gateway/UPI/approval/duplicate prevention | NOT RUN |
+| Personal/group chat, photos, video/voice/docs/calls, offline retry, backup | NOT RUN end-to-end; several requested features not implemented |
+| Admin and client dashboard end-to-end | NOT RUN; client page remains placeholder |
+| Data preservation on upgrade / full RLS cross-user tests | NOT RUN; no destructive SQL performed |
 
-No paid service enabled, no unrelated projects modified, no production APK generated. Registration/auth redesign, calling, payments, dashboards, UI and all remaining release QA are outstanding. Do not represent partial development as a final release.
+No final APK release, no full QA PASS, no E2EE claim. Complete auth, calling, chat/media, payments, dashboard and release testing remain outstanding. No unrelated project changes.

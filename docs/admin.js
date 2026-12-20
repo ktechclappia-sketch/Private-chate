@@ -7,8 +7,8 @@ const money = new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', 
 const dateFormat = new Intl.DateTimeFormat('en-IN', {day:'2-digit', month:'short', year:'numeric', timeZone:'Asia/Kolkata'});
 const monthFormat = new Intl.DateTimeFormat('en-IN', {month:'long', year:'numeric', timeZone:'Asia/Kolkata'});
 const timeFormat = new Intl.DateTimeFormat('en-IN', {hour:'2-digit', minute:'2-digit', timeZone:'Asia/Kolkata'});
-const views = ['users','requests','payments','collections'];
-let session = null, report = null, paymentRequests = [], busy = false, generation = 0, currentView = 'users';
+const views = ['users','requests','payments','collections','pricing'];
+let session = null, report = null, paymentRequests = [], pricing = null, busy = false, generation = 0, currentView = 'users';
 let decision = null, requestTarget = null;
 const ADMIN_SESSION_KEY = 'privacyChatAdminSession';
 const ADMIN_ACTIVITY_KEY = 'privacyChatAdminLastActivity';
@@ -106,7 +106,7 @@ function restoreSession() {
   });
 }
 function clear() {
-  generation++; session=null; report=null; decision=null;
+  generation++; session=null; report=null; pricing=null; decision=null;
   try { sessionStorage.removeItem(ADMIN_SESSION_KEY); sessionStorage.removeItem(ADMIN_ACTIVITY_KEY); } catch {}
   if (byId('confirm').open) byId('confirm').close();
   if (byId('request-dialog').open) byId('request-dialog').close();
@@ -114,7 +114,7 @@ function clear() {
   byId('request-reason').value='';byId('proof-image').removeAttribute('src');requestTarget=null;paymentRequests=[];
   for (const id of ['metrics','user-list','payment-list','pending-list','monthly-list']) byId(id).replaceChildren();
   for (const id of ['updated','user-count','pending-count','nav-pending-count','status']) byId(id).textContent='';
-  for (const id of ['password','user-filter','user-search','payment-filter','payment-search']) byId(id).value='';
+  for (const id of ['password','user-filter','user-search','payment-filter','payment-search','pricing-monthly','pricing-discount','pricing-title']) byId(id).value='';
   byId('panel').hidden=true; byId('tools').hidden=true; byId('login').hidden=false;
   selectView('users');
 }
@@ -153,15 +153,16 @@ async function token(expected) {
 }
 async function load(expected) {
   const bearer=await token(expected);
-  const [fresh,requests]=await Promise.all([
+  const [fresh,requests,currentPricing]=await Promise.all([
     api('/rest/v1/rpc/privacy_admin_report',{},bearer),
-    api('/rest/v1/rpc/privacy_payment_request_action',{op:'admin_pending',args:{}},bearer)
+    api('/rest/v1/rpc/privacy_payment_request_action',{op:'admin_pending',args:{}},bearer),
+    api('/rest/v1/rpc/privacy_payment_request_action',{op:'pricing_get',args:{}},bearer)
   ]);
   if(expected!==generation) return;
-  if(!fresh || !fresh.summary || !Array.isArray(fresh.users) || !Array.isArray(fresh.payments) || !Array.isArray(fresh.monthly) || !Array.isArray(requests))
+  if(!fresh || !fresh.summary || !Array.isArray(fresh.users) || !Array.isArray(fresh.payments) || !Array.isArray(fresh.monthly) || !Array.isArray(requests) || !currentPricing)
     throw new Error('The server returned an incomplete admin report.');
-  report=fresh;paymentRequests=requests;
-  renderMetrics();renderUsers();renderRequests();renderPayments();renderMonthly();
+  report=fresh;paymentRequests=requests;pricing=currentPricing;
+  renderMetrics();renderUsers();renderRequests();renderPayments();renderMonthly();renderPricing();
   byId('updated').textContent='Updated '+timeFormat.format(new Date())+' IST';
   byId('login').hidden=true;byId('panel').hidden=false;byId('tools').hidden=false;
   selectView(currentView);
@@ -227,8 +228,9 @@ byId('confirm').addEventListener('close',()=>{
 });
 function openPaymentRequest(userId,email) {
   requestTarget={userId,email};
-  byId('request-customer').textContent='Customer: '+email+' · Plan: ₹100 / month';
-  byId('request-reason').value='';
+  const base=amount(pricing?.monthly_amount_paise||10000), discount=Number(pricing?.discount_paise||0);
+  byId('request-customer').textContent='Customer: '+email+' · '+base+(discount>0?' · discount '+amount(discount):'')+' · due '+amount(pricing?.final_amount_paise||10000)+' / month';
+  byId('request-reason').value='Monthly subscription renewal. Please pay '+amount(pricing?.final_amount_paise||10000)+' after the current offer.';
   byId('request-dialog').returnValue='cancel';
   byId('request-dialog').showModal();
   byId('request-reason').focus();
@@ -269,13 +271,31 @@ function renderRequests() {
   if(!report)return;
   byId('pending-count').textContent=paymentRequests.length+' awaiting approval';
   byId('nav-pending-count').textContent=String(paymentRequests.length);
-  table('pending-list',['Email','Reason','UTR','Amount','Submitted','Proof','Review'],paymentRequests.map(p=>{
+  table('pending-list',['Email','Reason','Offer','UTR','Due','Submitted','Proof','Review'],paymentRequests.map(p=>{
     const actions=element('div',undefined,'actions');
-    actions.append(action('Approve',()=>ask('approve',{id:p.id},'Approve payment?',p.email+' · ₹100 · UTR '+(p.utr_number||p.reference)+'. Confirm bank credit before approving. Approval activates this subscription.','Approve')),
+    const discount=Number(p.discount_paise||0), due=amount(p.amount);
+    const offer=discount>0?(p.offer_title||'Offer')+' · save '+amount(discount):'—';
+    const priceDetail=discount>0?amount(p.base_amount_paise||0)+' − '+amount(discount)+' = '+due:due;
+    actions.append(action('Approve',()=>ask('approve',{id:p.id},'Approve payment?',p.email+' · '+priceDetail+' · UTR '+(p.utr_number||p.reference)+'. Confirm bank credit before approving. Approval activates this subscription.','Approve')),
       action('Reject',()=>ask('reject',{id:p.id},'Reject payment?',p.email+' · UTR '+(p.utr_number||p.reference),'Reject')));
     const proof=p.screenshot_path?action('View screenshot',()=>viewProof(p.screenshot_path)):element('span','Not attached','table-label');
-    return [p.email,p.request_reason||'Legacy payment',p.utr_number||p.reference,amount(p.amount),date(p.date),proof,actions];
+    return [p.email,p.request_reason||'Legacy payment',offer,p.utr_number||p.reference,due,date(p.date),proof,actions];
   }),'No pending payment requests.');
+}
+function renderPricing() {
+  if(!pricing)return;
+  byId('pricing-monthly').value=String(Number(pricing.monthly_amount_paise||10000)/100);
+  byId('pricing-discount').value=String(Number(pricing.discount_paise||0)/100);
+  byId('pricing-title').value=pricing.offer_title||'';
+  updatePricingPreview();
+}
+function updatePricingPreview() {
+  const base=Math.round(Number(byId('pricing-monthly').value||0)*100);
+  const discount=Math.round(Number(byId('pricing-discount').value||0)*100);
+  const due=Math.max(0,base-discount), title=byId('pricing-title').value.trim();
+  byId('pricing-preview').textContent=discount>0
+    ?(title||'Offer')+': '+amount(base)+' − '+amount(discount)+' = '+amount(due)+' per month'
+    :'User pays '+amount(base)+' per month';
 }
 function renderPayments() {
   if(!report)return;
@@ -302,6 +322,22 @@ byId('form').addEventListener('submit',event=>{
       session=fresh;persistSession();sessionStorage.setItem(ADMIN_ACTIVITY_KEY,String(Date.now()));await load(expected);if(expected===generation)status('');
     } catch(e) {if(expected===generation)clear();throw e;}
     finally {byId('password').value='';}
+  });
+});
+for(const id of ['pricing-monthly','pricing-discount','pricing-title']) byId(id).addEventListener('input',updatePricingPreview);
+byId('pricing-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  run(async expected=>{
+    const monthly=Math.round(Number(byId('pricing-monthly').value)*100);
+    const discount=Math.round(Number(byId('pricing-discount').value)*100);
+    const title=byId('pricing-title').value.trim();
+    if(!Number.isInteger(monthly)||monthly<100||monthly>10000000)throw new Error('Monthly price must be between ₹1 and ₹100000.');
+    if(!Number.isInteger(discount)||discount<0||discount>monthly-100)throw new Error('Discount must leave at least ₹1 to pay.');
+    if(title.length>80)throw new Error('Offer name must be 80 characters or less.');
+    await api('/rest/v1/rpc/privacy_payment_request_action',{op:'set_pricing',args:{monthly_amount_paise:monthly,discount_paise:discount,offer_title:title}},await token(expected));
+    if(expected!==generation)return;
+    status('Price and offer saved. New payment requests will use these amounts.');
+    await load(expected);
   });
 });
 byId('refresh').addEventListener('click',()=>run(async expected=>{await load(expected);if(expected===generation)status('Report refreshed.');}));
